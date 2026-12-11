@@ -1,0 +1,86 @@
+// a 3x5 font, one number per glyph: five rows of three bits, top row first
+func glyph(c) (bits) {
+    set := "abcdefghijklmnopqrstuvwxyz0123456789_-.x "
+    font := []int{11245,27566,14627,27502,31143,31140,14699,23533,29847,4714,23469,18727,24573,27501,11114,27556,11131,27565,14478,29842,23403,23378,23549,23213,23186,29351,31599,11415,25255,25230,23497,31118,14827,29330,31471,31438,7,448,2,2725,0}
+    i := index(set, c)
+    bits = 0
+    if i >= 0 { bits = font[i] }
+}
+
+// text in white on a dark strip, 2 pixels per dot
+func label(sheet, sw, ox, oy, maxw, text) {
+    t := to_lower(text)
+    n := len(t)
+    if n > (maxw - 4) / 8 { n = (maxw - 4) / 8 }
+    y := 0
+    while y < 14 {
+        x := 0
+        while x < n*8 + 4 {
+            sheet[(oy+y)*sw + ox+x] = 30*65536 + 34*256 + 40
+            x = x + 1
+        }
+        y = y + 1
+    }
+    i := 0
+    while i < n {
+        bits := glyph(substr(t, i, i+1))
+        row := 0
+        while row < 5 {
+            col := 0
+            while col < 3 {
+                if (bits >> ((4-row)*3 + 2-col)) & 1 == 1 {
+                    k := 0
+                    while k < 4 {
+                        sheet[(oy+2+row*2+k/2)*sw + ox+2+i*8+col*2+k%2] = 255*65536 + 255*256 + 255
+                        k = k + 1
+                    }
+                }
+                col = col + 1
+            }
+            row = row + 1
+        }
+        i = i + 1
+    }
+}
+
+// show a tile as if it had been drawn with only n x n pixels
+func pixelate(sheet, sw, ox, oy, size, n) {
+    by := 0
+    while by < n {
+        y0 := by*size/n
+        y1 := (by+1)*size/n
+        bx := 0
+        while bx < n {
+            x0 := bx*size/n
+            x1 := (bx+1)*size/n
+            r := 0
+            g := 0
+            b := 0
+            y := y0
+            while y < y1 {
+                x := x0
+                while x < x1 {
+                    c := sheet[(oy+y)*sw + ox+x]
+                    r = r + c/65536
+                    g = g + (c/256)%256
+                    b = b + c%256
+                    x = x + 1
+                }
+                y = y + 1
+            }
+            area := (y1-y0)*(x1-x0)
+            v := (r/area)*65536 + (g/area)*256 + b/area
+            y = y0
+            while y < y1 {
+                x := x0
+                while x < x1 {
+                    sheet[(oy+y)*sw + ox+x] = v
+                    x = x + 1
+                }
+                y = y + 1
+            }
+            bx = bx + 1
+        }
+        by = by + 1
+    }
+}

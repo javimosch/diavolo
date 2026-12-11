@@ -38,6 +38,25 @@ with tempfile.TemporaryDirectory() as d:
     json.dump({"size": [20, 20], "objects": [{"id": "a", "at": [1, 1], "size": [3, 3]}, {"id": "b", "at": [2, 2], "size": [3, 3]}]}, open(scene, "w"))
     p = run("scene", scene)
     expect("scene overlap", p.returncode == 2 and "object_overlap" in p.stdout, p.stdout)
+    good = os.path.join(d, "good.glb")
+    p = run("shot", good, "-o", os.path.join(d, "o.png"), "--size", "128", "--flat", "--px", "32")
+    expect("shot flat px", p.returncode == 0 and json.loads(p.stdout)["textures"] == [["4x4"]], p.stdout)
+    p = run("shot", "--help")
+    expect("help", p.returncode == 0 and "diavolo shot" in p.stdout, p.stdout)
+
+    # render: a model and an unmodelled object seen from above, then diff
+    layout = os.path.join(d, "r.json")
+    json.dump({"size": [40, 40], "ground": [{"rect": [0, 18, 40, 4], "kind": "road"}], "camera": {"at": [20, 45, 25], "look": [20, 20, 0], "fov": 40},
+               "objects": [{"id": "h", "at": [14, 10], "size": [6, 5], "model": "good.glb"}, {"id": "b", "at": [24, 10], "size": [3, 3]}]}, open(layout, "w"))
+    one, two = os.path.join(d, "r1.png"), os.path.join(d, "r2.png")
+    p = run("render", layout, "-o", one, "--size", "160x90")
+    r = json.loads(p.stdout)
+    expect("render", p.returncode == 0 and r.get("tris_in_view") == 24 + 9 * 12 and not r.get("missing"), p.stdout)
+    p = run("diff", one, one)
+    expect("diff same", p.returncode == 0 and json.loads(p.stdout)["changed_pixels"] == 0, p.stdout)
+    run("render", layout, "-o", two, "--size", "160x90", "--camera", "22,45,25,22,20,0,40")
+    p = run("diff", one, two, "-o", os.path.join(d, "c.png"))
+    expect("diff changed", p.returncode == 2 and json.loads(p.stdout)["changed_pct"] > 0, p.stdout)
 
 print("\n".join(fails) if fails else "all tests passed")
 sys.exit(1 if fails else 0)

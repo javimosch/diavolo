@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- `render`: a whole scene layout from one camera at screen size, with instances and triangles per model.
+- `diff`: which pixels changed between two stills.
+- `shot`: a label on each cell, `--px` to judge detail from far, `--flat` for unlit colour, texture sizes, `--help`.
+
 ## 0.1.0
 
 First release.

@@ -3,12 +3,16 @@
 type Ground struct {
     rect []int
     kind string
+    color []float
 }
 type Obj struct {
     id string
     at []int
     size []int
     cells []string
+    model string
+    yaw float
+    h float
 }
 type Veh struct {
     id string

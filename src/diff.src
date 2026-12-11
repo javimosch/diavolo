@@ -1,0 +1,51 @@
+// diavolo diff: which pixels changed between two stills of the same size
+func diff_cli(a) {
+    if len(a) < 4 { usage_fail("diff takes two png files") }
+    out := ""
+    if len(a) == 6 && a[4] == "-o" { out = a[5] }
+    if len(a) != 4 && out == "" { usage_fail("usage: diavolo diff a.png b.png [-o changes.png]") }
+    x := decode_image(read_file_bytes(a[2]))
+    y := decode_image(read_file_bytes(a[3]))
+    if x.w == 0 || y.w == 0 { usage_fail("cannot decode the images") }
+    if x.w != y.w || x.h != y.h { usage_fail("the images differ in size") }
+    px := make([]int, x.w*x.h)
+    changed := 0
+    x0 := x.w
+    y0 := x.h
+    x1 := -1
+    y1 := -1
+    i := 0
+    while i < x.w*x.h {
+        p := x.px[i]
+        q := y.px[i]
+        d := 0
+        k := 1
+        while k <= 65536 {
+            e := (p/k)%256 - (q/k)%256
+            if e < 0 { e = -e }
+            if e > d { d = e }
+            k = k * 256
+        }
+        // the old picture in faded grey, what changed in red
+        grey := ((p/65536) + (p/256)%256 + p%256) / 6 + 100
+        px[i] = grey*65536 + grey*256 + grey
+        if d > 12 {
+            changed = changed + 1
+            px[i] = 230*65536 + 30*256 + 30
+            cx := i % x.w
+            cy := i / x.w
+            if cx < x0 { x0 = cx }
+            if cy < y0 { y0 = cy }
+            if cx > x1 { x1 = cx }
+            if cy > y1 { y1 = cy }
+        }
+        i = i + 1
+    }
+    if out != "" && write_png(out, Img{w: x.w, h: x.h, px: px}) < 0 { usage_fail("cannot write " + out) }
+    box := "null"
+    if changed > 0 { box = "[" + str(x0) + "," + str(y0) + "," + str(x1-x0+1) + "," + str(y1-y0+1) + "]" }
+    pct := round(float(changed) * 100000.0 / float(x.w*x.h)) / 1000.0
+    println("{\"changed_pct\":" + str(pct) + ",\"changed_pixels\":" + str(changed) + ",\"box\":" + box + "}")
+    if changed > 0 { exit(2) }
+    exit(0)
+}

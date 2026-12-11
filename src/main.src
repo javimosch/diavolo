@@ -1,5 +1,5 @@
 func version() (v) {
-    v = "0.1.0"
+    v = "0.2.0"
 }
 
 func main() {
@@ -12,12 +12,28 @@ func main() {
         guide()
         return
     }
+    i := 2
+    while i < len(a) {
+        if a[i] == "--help" || a[i] == "-h" {
+            guide()
+            return
+        }
+        i = i + 1
+    }
     if len(a) >= 3 && a[1] == "scene" {
         scene_cli(a)
         return
     }
     if len(a) >= 3 && a[1] == "check" {
         check_cli(a)
+        return
+    }
+    if len(a) >= 3 && a[1] == "render" {
+        render_cli(a)
+        return
+    }
+    if len(a) >= 2 && a[1] == "diff" {
+        diff_cli(a)
         return
     }
     if len(a) >= 3 && a[1] == "shot" {
@@ -30,6 +46,6 @@ func main() {
         if im.w == 0 || write_png(a[3], im) < 0 { exit(1) }
         return
     }
-    println("{\"error\":\"usage: diavolo check|shot|scene|guide|version\"}")
+    println("{\"error\":\"usage: diavolo check|shot|render|diff|scene|guide|version\"}")
     exit(1)
 }

@@ -1,0 +1,494 @@
+// diavolo render: a whole scene layout from one camera. Map x east, y south,
+// height up; the models' own axes are glTF's (y up), so map (x,y,h) is (x,h,y).
+type RCam struct {
+    at []float
+    look []float
+    fov float
+}
+type RDoc struct {
+    size []int
+    ground []Ground
+    roads []RoadPath
+    objects []Obj
+    vehicles []Veh
+    camera RCam
+}
+// one placed copy of a model
+type Inst struct {
+    model int
+    x float
+    h float
+    y float
+    yaw float
+}
+type View struct {
+    pos []float
+    r []float
+    u []float
+    d []float
+    focal float
+    w int
+    h int
+}
+type Lib struct {
+    soups []Soup
+    files []string
+    radius []float
+    slot map[string]int
+    missing []string
+    drawn []int
+    used []int
+}
+
+func norm3(v) (n) {
+    l := sqrt(v[0]*v[0] + v[1]*v[1] + v[2]*v[2])
+    n = []float{0.0, 0.0, 0.0}
+    if l > 0.0 { n = []float{v[0]/l, v[1]/l, v[2]/l} }
+}
+
+func look_view(cam, w, h) (v) {
+    pos := []float{cam.at[0], cam.at[2], cam.at[1]}
+    // d points from the scene back to the camera
+    d := norm3([]float{cam.at[0] - cam.look[0], cam.at[2] - cam.look[2], cam.at[1] - cam.look[1]})
+    r := []float{d[2], 0.0, -d[0]}
+    if r[0]*r[0] + r[2]*r[2] < 0.000001 { r = []float{1.0, 0.0, 0.0} }
+    r = norm3(r)
+    u := []float{d[1]*r[2] - d[2]*r[1], d[2]*r[0] - d[0]*r[2], d[0]*r[1] - d[1]*r[0]}
+    focal := float(h) / 2.0 / tan(cam.fov * 3.14159265358979 / 360.0)
+    v = View{pos: pos, r: r, u: u, d: d, focal: focal, w: w, h: h}
+}
+
+func rgb_of(r, g, b) (v) {
+    v = clamp8(int(r*255.0))*65536 + clamp8(int(g*255.0))*256 + clamp8(int(b*255.0))
+}
+
+// the ground as a colour map, scale samples per metre
+func ground_map(doc, scale) (m) {
+    w := doc.size[0] * scale
+    h := doc.size[1] * scale
+    px := make([]int, w*h)
+    base := rgb_of(0.45, 0.50, 0.35)
+    i := 0
+    while i < w*h {
+        px[i] = base
+        i = i + 1
+    }
+    i = 0
+    while i < len(doc.ground) {
+        g := doc.ground[i]
+        i = i + 1
+        if len(g.rect) != 4 { continue }
+        c := rgb_of(0.58, 0.54, 0.46)
+        if g.kind == "road" { c = rgb_of(0.30, 0.30, 0.31) }
+        if g.kind == "soft" { c = base }
+        if len(g.color) == 3 { c = rgb_of(g.color[0], g.color[1], g.color[2]) }
+        y := g.rect[1] * scale
+        while y < (g.rect[1] + g.rect[3]) * scale {
+            x := g.rect[0] * scale
+            while x < (g.rect[0] + g.rect[2]) * scale {
+                if x >= 0 && y >= 0 && x < w && y < h { px[y*w+x] = c }
+                x = x + 1
+            }
+            y = y + 1
+        }
+    }
+    tar := rgb_of(0.24, 0.24, 0.25)
+    i = 0
+    while i < len(doc.roads) {
+        road := doc.roads[i]
+        i = i + 1
+        k := 0
+        while k + 1 < len(road.path) {
+            a := road.path[k]
+            b := road.path[k+1]
+            k = k + 1
+            if len(a) < 2 || len(b) < 2 { continue }
+            half := road.width / 2.0
+            dx := b[0] - a[0]
+            dy := b[1] - a[1]
+            len2 := dx*dx + dy*dy
+            y := int((fmin(a[1], b[1]) - half) * float(scale))
+            while y <= int((fmax(a[1], b[1]) + half) * float(scale)) {
+                x := int((fmin(a[0], b[0]) - half) * float(scale))
+                while x <= int((fmax(a[0], b[0]) + half) * float(scale)) {
+                    if x >= 0 && y >= 0 && x < w && y < h {
+                        qx := (float(x) + 0.5) / float(scale) - a[0]
+                        qy := (float(y) + 0.5) / float(scale) - a[1]
+                        t := 0.0
+                        if len2 > 0.0 { t = fmax(0.0, fmin(1.0, (qx*dx + qy*dy) / len2)) }
+                        ex := qx - t*dx
+                        ey := qy - t*dy
+                        if ex*ex + ey*ey <= half*half { px[y*w+x] = tar }
+                    }
+                    x = x + 1
+                }
+                y = y + 1
+            }
+        }
+    }
+    m = Img{w: w, h: h, px: px}
+}
+
+// ground by casting a ray per pixel: no huge triangles to clip
+func paint_ground(px, zb, v, m, scale) {
+    sky := rgb_of(0.72, 0.80, 0.88)
+    far := rgb_of(0.45, 0.50, 0.35)
+    j := 0
+    while j < v.h {
+        sy := (float(v.h)/2.0 - float(j) - 0.5) / v.focal
+        i := 0
+        while i < v.w {
+            sx := (float(i) + 0.5 - float(v.w)/2.0) / v.focal
+            dx := v.r[0]*sx + v.u[0]*sy - v.d[0]
+            dy := v.r[1]*sx + v.u[1]*sy - v.d[1]
+            dz := v.r[2]*sx + v.u[2]*sy - v.d[2]
+            at := j*v.w + i
+            px[at] = sky
+            zb[at] = 0.0
+            if dy < 0.0 && v.pos[1] > 0.0 {
+                // the forward part of the ray is 1, so t is the view depth
+                t := -v.pos[1] / dy
+                mx := int((v.pos[0] + dx*t) * float(scale))
+                my := int((v.pos[2] + dz*t) * float(scale))
+                c := far
+                if mx >= 0 && my >= 0 && mx < m.w && my < m.h { c = m.px[my*m.w+mx] }
+                px[at] = c
+                zb[at] = 1.0 / t
+            }
+            i = i + 1
+        }
+        j = j + 1
+    }
+}
+
+// a 1 m wide, 1 m high block for an object that has no model
+func block_soup() (s) {
+    s = new_soup()
+    q := []float{-0.5, 0.0, -0.5, 0.5, 0.0, -0.5, 0.5, 1.0, -0.5, -0.5, 1.0, -0.5, -0.5, 0.0, 0.5, 0.5, 0.0, 0.5, 0.5, 1.0, 0.5, -0.5, 1.0, 0.5}
+    f := []int{0,3,2, 0,2,1, 4,5,6, 4,6,7, 0,4,7, 0,7,3, 1,2,6, 1,6,5, 3,7,6, 3,6,2}
+    i := 0
+    while i < len(f) {
+        k := 0
+        while k < 3 {
+            s.pos = append(s.pos, q[f[i]*3+k])
+            s.col = append(s.col, 0.66)
+            k = k + 1
+        }
+        s.uv = append(s.uv, 0.0)
+        s.uv = append(s.uv, 0.0)
+        if i % 3 == 0 { s.tex = append(s.tex, -1) }
+        i = i + 1
+    }
+    s.lo = []float{-0.5, 0.0, -0.5}
+    s.hi = []float{0.5, 1.0, 0.5}
+}
+
+// slot of a model in the library; 0 is the block, used when a file cannot be read
+func lib_get(lib, dir, name) (out, id) {
+    out = lib
+    id = 0
+    if name == "" { return out, id }
+    if has(out.slot, name) {
+        id = out.slot[name]
+        return out, id
+    }
+    s := new_soup()
+    s.err = "path leaves the models folder"
+    if !has_prefix(name, "/") && !contains(name, "..") { s = load_soup(dir + "/" + name, true) }
+    if s.err != "" {
+        out.missing = append(out.missing, name + ": " + s.err)
+    } else {
+        id = len(out.soups)
+        out.soups = append(out.soups, s)
+        out.files = append(out.files, name)
+        rx := fmax(abs(s.lo[0]), abs(s.hi[0]))
+        ry := fmax(abs(s.lo[1]), abs(s.hi[1]))
+        rz := fmax(abs(s.lo[2]), abs(s.hi[2]))
+        out.radius = append(out.radius, sqrt(rx*rx + ry*ry + rz*rz))
+        out.drawn = append(out.drawn, 0)
+        out.used = append(out.used, 0)
+    }
+    out.slot[name] = id
+}
+
+func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz) (seen) {
+    seen = false
+    ox := in.x - v.pos[0]
+    oy := in.h - v.pos[1]
+    oz := in.y - v.pos[2]
+    z := -dot3(v.d, ox, oy, oz)
+    if z + radius < 0.5 { return seen }
+    if abs(dot3(v.r, ox, oy, oz)) - 1.5*radius > fmax(z, 0.0) * float(v.w) / 2.0 / v.focal { return seen }
+    if abs(dot3(v.u, ox, oy, oz)) - 1.5*radius > fmax(z, 0.0) * float(v.h) / 2.0 / v.focal { return seen }
+    seen = true
+    rad := in.yaw * 3.14159265358979 / 180.0
+    c := cos(rad)
+    sn := sin(rad)
+    none := no_img()
+    n := len(s.tex)
+    t := 0
+    while t < n {
+        near := false
+        k := 0
+        while k < 3 {
+            mx := s.pos[t*9+k*3]
+            mz := s.pos[t*9+k*3+2]
+            p[k*3] = in.x + mx*c + mz*sn
+            p[k*3+1] = in.h + s.pos[t*9+k*3+1]
+            p[k*3+2] = in.y - mx*sn + mz*c
+            wx := p[k*3] - v.pos[0]
+            wy := p[k*3+1] - v.pos[1]
+            wz := p[k*3+2] - v.pos[2]
+            depth := -dot3(v.d, wx, wy, wz)
+            if depth < 0.5 {
+                near = true
+                depth = 0.5
+            }
+            sx[k] = float(v.w)/2.0 + dot3(v.r, wx, wy, wz) * v.focal / depth
+            sy[k] = float(v.h)/2.0 - dot3(v.u, wx, wy, wz) * v.focal / depth
+            sz[k] = depth
+            uv[k*2] = s.uv[t*6+k*2]
+            uv[k*2+1] = s.uv[t*6+k*2+1]
+            col[k*3] = s.col[t*9+k*3]
+            col[k*3+1] = s.col[t*9+k*3+1]
+            col[k*3+2] = s.col[t*9+k*3+2]
+            k = k + 1
+        }
+        if near {
+            t = t + 1
+            continue
+        }
+        ex := p[3] - p[0]
+        ey := p[4] - p[1]
+        ez := p[5] - p[2]
+        fx := p[6] - p[0]
+        fy := p[7] - p[1]
+        fz := p[8] - p[2]
+        nrm := norm3([]float{ey*fz - ez*fy, ez*fx - ex*fz, ex*fy - ey*fx})
+        face := 1.0
+        if dot3(nrm, v.pos[0]-p[0], v.pos[1]-p[1], v.pos[2]-p[2]) < 0.0 { face = -1.0 }
+        lit := (nrm[0]*0.40 + nrm[1]*0.82 + nrm[2]*0.41) * face
+        shade := 0.45 + 0.6*fmax(lit, 0.0)
+        ti := s.tex[t]
+        if ti >= 0 {
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, s.images[ti], true, 0, true)
+        } else {
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, none, false, 0, true)
+        }
+        t = t + 1
+    }
+}
+
+// average ss x ss samples
+func shrink(px, w, h, ss) (m) {
+    if ss == 1 { return Img{w: w, h: h, px: px} }
+    ow := w / ss
+    oh := h / ss
+    out := make([]int, ow*oh)
+    y := 0
+    while y < oh {
+        x := 0
+        while x < ow {
+            r := 0
+            g := 0
+            b := 0
+            j := 0
+            while j < ss {
+                i := 0
+                while i < ss {
+                    c := px[(y*ss+j)*w + x*ss+i]
+                    r = r + c/65536
+                    g = g + (c/256)%256
+                    b = b + c%256
+                    i = i + 1
+                }
+                j = j + 1
+            }
+            out[y*ow+x] = (r/(ss*ss))*65536 + (g/(ss*ss))*256 + b/(ss*ss)
+            x = x + 1
+        }
+        y = y + 1
+    }
+    m = Img{w: ow, h: oh, px: out}
+}
+
+// "a,b,c" into floats
+func numbers(text) (v) {
+    v = make([]float, 0)
+    seg := split(text, ",")
+    i := 0
+    while i < len(seg) {
+        v = append(v, parse_float(seg[i]))
+        i = i + 1
+    }
+}
+
+func render_cli(a) {
+    path := a[2]
+    out := "render.png"
+    models := dir_of(path)
+    w := 1280
+    h := 720
+    ss := 2
+    tau := 0.0
+    cam_arg := ""
+    i := 3
+    while i < len(a) {
+        if i + 1 >= len(a) { usage_fail("option " + a[i] + " needs a value") }
+        opt := a[i]
+        val := a[i+1]
+        known := false
+        if opt == "-o" {
+            out = val
+            known = true
+        }
+        if opt == "--models" {
+            models = val
+            known = true
+        }
+        if opt == "--size" {
+            wh := split(val, "x")
+            if len(wh) != 2 { usage_fail("--size takes WxH") }
+            w = parse_int(wh[0])
+            h = parse_int(wh[1])
+            known = true
+        }
+        if opt == "--ss" {
+            ss = parse_int(val)
+            known = true
+        }
+        if opt == "--t" {
+            tau = parse_float(val)
+            known = true
+        }
+        if opt == "--camera" {
+            cam_arg = val
+            known = true
+        }
+        if !known { usage_fail("unknown option " + opt) }
+        i = i + 2
+    }
+    if w < 16 || h < 16 || ss < 1 || ss > 4 || w*ss > 8000 || h*ss > 8000 || w*h*ss*ss > 30000000 { usage_fail("--size or --ss out of range") }
+    text := read_file(path)
+    if text == "" || !json_valid(text) { usage_fail("unreadable or invalid JSON: " + path) }
+    doc := parse(text, RDoc{})
+    if len(doc.size) != 2 || doc.size[0] < 1 || doc.size[1] < 1 || doc.size[0] > 4000 || doc.size[1] > 4000 { usage_fail("no size [w,h] up to 4000") }
+    cam := doc.camera
+    if cam_arg != "" {
+        nums := numbers(cam_arg)
+        if len(nums) != 7 { usage_fail("--camera takes x,y,height,look_x,look_y,look_height,fov") }
+        cam = RCam{at: []float{nums[0], nums[1], nums[2]}, look: []float{nums[3], nums[4], nums[5]}, fov: nums[6]}
+    }
+    if len(cam.at) != 3 || len(cam.look) != 3 || cam.fov < 1.0 || cam.fov > 150.0 { usage_fail("no camera {at:[x,y,h], look:[x,y,h], fov} in the scene and no --camera") }
+
+    lib := Lib{soups: []Soup{block_soup()}, files: []string{"(block)"}, radius: []float{1.2}, slot: make(map[string]int), missing: make([]string, 0), drawn: []int{0}, used: []int{0}}
+    insts := make([]Inst, 0)
+    i = 0
+    while i < len(doc.objects) {
+        o := doc.objects[i]
+        i = i + 1
+        if len(o.at) != 2 { usage_fail("an object without at [x,y]") }
+        cols := 1
+        rows := 1
+        if len(o.size) == 2 {
+            cols = o.size[0]
+            rows = o.size[1]
+        }
+        if len(o.cells) > 0 {
+            rows = len(o.cells)
+            cols = len(o.cells[0])
+        }
+        next, id := lib_get(lib, models, o.model)
+        lib = next
+        if id > 0 {
+            insts = append(insts, Inst{model: id, x: float(o.at[0]) + float(cols)/2.0, h: o.h, y: float(o.at[1]) + float(rows)/2.0, yaw: o.yaw})
+        } else {
+            // one block per filled cell
+            y := 0
+            while y < rows && y < 200 {
+                x := 0
+                while x < cols && x < 200 {
+                    filled := true
+                    if len(o.cells) > 0 { filled = x < len(o.cells[y]) && substr(o.cells[y], x, x+1) != "." }
+                    if filled { insts = append(insts, Inst{model: 0, x: float(o.at[0]+x) + 0.5, h: o.h, y: float(o.at[1]+y) + 0.5, yaw: 0.0}) }
+                    x = x + 1
+                }
+                y = y + 1
+            }
+        }
+    }
+    i = 0
+    while i < len(doc.vehicles) {
+        m := doc.vehicles[i]
+        i = i + 1
+        if len(m.from) < 2 { usage_fail("a vehicle without from [x,y]") }
+        to := m.to
+        if len(to) < 2 { to = m.from }
+        f := 0.0
+        if len(m.t) == 2 {
+            if tau < m.t[0] || tau > m.t[1] { continue }
+            if m.t[1] > m.t[0] { f = (tau - m.t[0]) / (m.t[1] - m.t[0]) }
+        }
+        h0 := 0.0
+        h1 := 0.0
+        if len(m.from) > 2 { h0 = m.from[2] }
+        h1 = h0
+        if len(to) > 2 { h1 = to[2] }
+        // without a yaw a moving vehicle faces where it goes
+        yaw_text, ye := json_get(text, ".vehicles[" + str(i-1) + "].yaw")
+        if (ye != "" || yaw_text == "") && len(m.to) >= 2 { m.yaw = atan2(m.from[1] - m.to[1], m.to[0] - m.from[0]) * 180.0 / pi() }
+        next, id := lib_get(lib, models, m.model)
+        lib = next
+        insts = append(insts, Inst{model: id, x: m.from[0] + (to[0]-m.from[0])*f, h: h0 + (h1-h0)*f, y: m.from[1] + (to[1]-m.from[1])*f, yaw: m.yaw})
+    }
+
+    view := look_view(cam, w*ss, h*ss)
+    px := make([]int, view.w*view.h)
+    zb := make([]float, view.w*view.h)
+    scale := 4
+    if doc.size[0]*doc.size[1] > 400000 { scale = 1 }
+    paint_ground(px, zb, view, ground_map(doc, scale), scale)
+    p := make([]float, 9)
+    uv := make([]float, 6)
+    col := make([]float, 9)
+    sx := make([]float, 3)
+    sy := make([]float, 3)
+    sz := make([]float, 3)
+    i = 0
+    while i < len(insts) {
+        in := insts[i]
+        lib.used[in.model] = lib.used[in.model] + 1
+        if draw_inst(px, zb, view, lib.soups[in.model], in, lib.radius[in.model], p, uv, col, sx, sy, sz) { lib.drawn[in.model] = lib.drawn[in.model] + 1 }
+        i = i + 1
+    }
+    if write_png(out, shrink(px, view.w, view.h, ss)) < 0 { usage_fail("cannot write " + out) }
+    // cost per model, the most expensive first
+    order := make([]int, 0)
+    i = 0
+    while i < len(lib.soups) {
+        if lib.used[i] > 0 { order = append(order, i) }
+        i = i + 1
+    }
+    lines := make([]string, 0)
+    total := 0
+    while len(order) > 0 {
+        best := 0
+        k := 1
+        while k < len(order) {
+            if lib.drawn[order[k]]*len(lib.soups[order[k]].tex) > lib.drawn[order[best]]*len(lib.soups[order[best]].tex) { best = k }
+            k = k + 1
+        }
+        id := order[best]
+        n := len(lib.soups[id].tex)
+        total = total + lib.drawn[id]*n
+        lines = append(lines, "{\"model\":" + json(lib.files[id]) + ",\"placed\":" + str(lib.used[id]) + ",\"in_view\":" + str(lib.drawn[id]) + ",\"tris\":" + str(n) + "}")
+        rest := make([]int, 0)
+        k = 0
+        while k < len(order) {
+            if k != best { rest = append(rest, order[k]) }
+            k = k + 1
+        }
+        order = rest
+    }
+    println("{\"out\":" + json(out) + ",\"width\":" + str(w) + ",\"height\":" + str(h) + ",\"tris_in_view\":" + str(total) + ",\"models\":[" + join(lines, ",") + "],\"missing\":" + json(lib.missing) + "}")
+}

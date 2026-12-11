@@ -52,7 +52,7 @@ func camera(view, center, radius, size) (cam) {
 
 // one triangle: screen x,y and depth z per corner, then attributes
 // kind 0 model, 1 ground grid (uv carries world x,z)
-func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp) {
+func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp) {
     area := (sx[1]-sx[0])*(sy[2]-sy[0]) - (sy[1]-sy[0])*(sx[2]-sx[0])
     if area < 0.000001 && area > -0.000001 { return }
     x0 := int(floor(fmin(sx[0], fmin(sx[1], sx[2]))))
@@ -61,8 +61,8 @@ func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
     y1 := int(ceil(fmax(sy[0], fmax(sy[1], sy[2]))))
     if x0 < 0 { x0 = 0 }
     if y0 < 0 { y0 = 0 }
-    if x1 > size-1 { x1 = size-1 }
-    if y1 > size-1 { y1 = size-1 }
+    if x1 > w-1 { x1 = w-1 }
+    if y1 > h-1 { y1 = h-1 }
     iz0 := 1.0 / sz[0]
     iz1 := 1.0 / sz[1]
     iz2 := 1.0 / sz[2]
@@ -87,7 +87,7 @@ func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                     w1 = q1/qs
                     w2 = 1.0 - w0 - w1
                 }
-                at := y*size + x
+                at := y*w + x
                 if key > zb[at] {
                     under := kind == 1 && zb[at] > -999999999999.0
                     if !under { zb[at] = key }
@@ -152,7 +152,7 @@ func grid_step(radius) (g) {
     if radius < 0.008 { g = 0.001 }
 }
 
-func render(s, view, center, radius, size) (px) {
+func render(s, view, center, radius, size, flat) (px) {
     px = make([]int, size*size)
     zb := make([]float, size*size)
     i := 0
@@ -207,11 +207,12 @@ func render(s, view, center, radius, size) (px) {
         lit := nx*0.40 + ny*0.82 + nz*0.41
         if lit < 0.0 { lit = 0.0 }
         shade := 0.45 + 0.6*lit
+        if flat { shade = 1.0 }
         project(cam, p, size, sx, sy, sz)
         if s.tex[t] >= 0 {
-            raster(px, zb, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp)
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp)
         } else {
-            raster(px, zb, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp)
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp)
         }
         t = t + 1
     }
@@ -229,7 +230,7 @@ func render(s, view, center, radius, size) (px) {
         step := grid_step(radius)
         quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
         project(cam, q, size, sx, sy, sz)
-        raster(px, zb, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
+        raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
         t = t + 1
     }
     // seen edge-on the ground is a line
@@ -277,6 +278,9 @@ func shot_cli(a) {
     out := "shot.png"
     tile := 384
     fit := false
+    flat := false
+    labels := true
+    dots := 0
     i := 2
     while i < len(a) {
         if a[i] == "-o" && i+1 < len(a) {
@@ -287,12 +291,20 @@ func shot_cli(a) {
                 views = split(a[i+1], ",")
                 i = i + 2
             } else {
-                if a[i] == "--size" && i+1 < len(a) {
+                if (a[i] == "--size" || a[i] == "--px") && i+1 < len(a) {
+                    if a[i] == "--px" {
+                        dots = parse_int(a[i+1])
+                        if dots < 8 { shot_fail("--px must be 8 or more") }
+                        i = i + 2
+                        continue
+                    }
                     tile = parse_int(a[i+1])
                     i = i + 2
                 } else {
-                    if a[i] == "--fit" {
-                        fit = true
+                    if a[i] == "--fit" || a[i] == "--flat" || a[i] == "--no-labels" {
+                        if a[i] == "--fit" { fit = true }
+                        if a[i] == "--flat" { flat = true }
+                        if a[i] == "--no-labels" { labels = false }
                     } else {
                         if has_prefix(a[i], "-") { shot_fail("unknown option or missing value: " + a[i]) }
                         files = append(files, a[i])
@@ -344,6 +356,18 @@ func shot_cli(a) {
         grids = append(grids, grid_step(span))
         i = i + 1
     }
+    textures := make([]string, 0)
+    i = 0
+    while i < len(soups) {
+        sizes := make([]string, 0)
+        k := 0
+        while k < len(soups[i].images) {
+            sizes = append(sizes, str(soups[i].images[k].w) + "x" + str(soups[i].images[k].h))
+            k = k + 1
+        }
+        textures = append(textures, json(sizes))
+        i = i + 1
+    }
     gap := 4
     sw := len(views)*(tile+gap) - gap
     sh := len(files)*(tile+gap) - gap
@@ -356,14 +380,21 @@ func shot_cli(a) {
         while k < len(views) {
             span := radius
             if fit { span = radii[i] }
-            px := render(s, views[k], center, span, tile*2)
+            px := render(s, views[k], center, span, tile*2, flat)
             blit(sheet, sw, px, tile*2, k*(tile+gap), i*(tile+gap))
+            if dots > 0 && dots < tile { pixelate(sheet, sw, k*(tile+gap), i*(tile+gap), tile, dots) }
+            if labels {
+                seg := split(files[i], "/")
+                text := views[k]
+                if k == 0 { text = replace(replace(seg[len(seg)-1], ".glb", ""), ".gltf", "") + " " + views[k] }
+                label(sheet, sw, k*(tile+gap), i*(tile+gap), tile, text)
+            }
             k = k + 1
         }
         i = i + 1
     }
     if write_png(out, Img{w: sw, h: sh, px: sheet}) < 0 { shot_fail("cannot write " + out) }
-    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"grid_m\":" + json(grids) + ",\"notes\":" + json(notes) + "}")
+    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"grid_m\":" + json(grids) + ",\"textures\":[" + join(textures, ",") + "]" + ",\"notes\":" + json(notes) + "}")
 }
 
 func fmin(a, b) (v) {
