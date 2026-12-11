@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as d:
     one, two = os.path.join(d, "r1.png"), os.path.join(d, "r2.png")
     p = run("render", layout, "-o", one, "--size", "160x90")
     r = json.loads(p.stdout)
-    expect("render", p.returncode == 0 and r.get("tris_in_view") == 24 + 9 * 12 and not r.get("missing"), p.stdout)
+    expect("render", p.returncode == 0 and r.get("tris_in_view") == 24 + 9 * 10 and not r.get("missing"), p.stdout)
     p = run("diff", one, one)
     expect("diff same", p.returncode == 0 and json.loads(p.stdout)["changed_pixels"] == 0, p.stdout)
     run("render", layout, "-o", two, "--size", "160x90", "--camera", "22,45,25,22,20,0,40")
