@@ -1,0 +1,34 @@
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: machin
+        run: |
+          B=https://github.com/javimosch/machin/releases/download/v0.152.0
+          curl -fsSLO $B/machin-v0.152.0-linux-amd64
+          curl -fsSL $B/SHA256SUMS.txt | grep ' machin-v0.152.0-linux-amd64$' | sha256sum -c -
+          sudo install -m755 machin-v0.152.0-linux-amd64 /usr/local/bin/machin
+          sudo apt-get install -y zlib1g-dev
+      - name: static build
+        run: |
+          ./build.sh
+          mkdir dist
+          machin build diavolo.mfl -o dist/diavolo-linux-amd64 --cflags "-static"
+          file dist/diavolo-linux-amd64 | grep -q 'statically linked'
+      - name: test the file that gets published
+        run: |
+          test "$(dist/diavolo-linux-amd64 version)" = "diavolo ${GITHUB_REF_NAME#v}"
+          python3 tests/test.py dist/diavolo-linux-amd64
+          python3 tests/fuzz.py dist/diavolo-linux-amd64 500
+          (cd dist && sha256sum diavolo-linux-amd64 > SHA256SUMS.txt)
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "diavolo ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
