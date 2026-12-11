@@ -5,6 +5,9 @@ no GPU. Made for agents that build 3D assets: JSON out, meaningful exit codes.
 
 ![four views of sample models](docs/sheet.png)
 
+Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
+[glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (CC0).
+
     diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n]
     diavolo shot model.glb [more.glb] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]
     diavolo scene layout.json [--models dir]        (experimental)
@@ -17,11 +20,12 @@ Exit 0 clean, 2 problems found, 1 input unreadable.
 Size, lowest point, triangle count, textures, part names, and problems:
 `floating`, `below_ground`, `detached_parts`, `no_texture`, and against what you
 expect `height`, `footprint`, `missing_part`, `tris`. Units are metres, y is up.
+The ground checks assume the origin is at the base of the model.
 Parts count as connected when their boxes touch; triangles are not intersected.
 
 ## shot
 
-One row per model, one column per view, on a ground plane with a 1 m grid. Rows
+One row per model, one column per view, on a ground grid (its step, 1 m for house-sized models, is in `grid_m`). Rows
 share one scale, so before and after compare; `--fit` frames each model alone.
 
 ## What it reads
@@ -36,7 +40,7 @@ not drawn. What cannot be read correctly is refused or listed in `notes`.
 
 ## Install
 
-Linux x86-64 binary on the releases page, or build from source with
+Static Linux x86-64 binary on the releases page, or build from source with
 [machin](https://github.com/javimosch/machin) 0.152.0 or later: `./build.sh`.
 
 ## Test

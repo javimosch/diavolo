@@ -10,7 +10,7 @@ func guide() {
     println("")
     println("diavolo shot <model> [more models] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]")
     println("  CPU stills, no GPU: one row per model, one column per view, same scale for all rows")
-    println("  (before/after: pass both files); --fit frames each model alone. Ground at y=0 with a 1 m grid. Flat sun shading, base")
+    println("  (before/after: pass both files); --fit frames each model alone. See-through ground at y=0 (grid step in grid_m). Flat sun shading, base")
     println("  colour, vertex colours, baseline JPEG and 8-bit PNG textures. No PBR, shadows or alpha.")
     println("")
     println("diavolo version")

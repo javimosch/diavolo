@@ -56,6 +56,9 @@ func decode_png(b) (m) {
     kind := 0
     lace := 0
     idat := bytes("")
+    // IDAT chunks are gathered into one buffer: joining them one by one is quadratic
+    buf := alloc(len(b))
+    got := 0
     pal := bytes("")
     while at + 12 <= len(b) {
         n := be32(b, at)
@@ -69,9 +72,18 @@ func decode_png(b) (m) {
             lace = byte_at(b, at+20)
         }
         if tag == "PLTE" { pal = bytes_sub(b, at+8, at+8+n) }
-        if tag == "IDAT" { idat = bytes_concat(idat, bytes_sub(b, at+8, at+8+n)) }
+        if tag == "IDAT" {
+            i := 0
+            while i < n {
+                poke_u8(buf, got, byte_at(b, at+8+i))
+                got = got + 1
+                i = i + 1
+            }
+        }
         at = at + 12 + n
     }
+    idat = ptr_bytes(buf, got)
+    free(buf)
     if depth != 8 || lace != 0 || w < 1 || h < 1 || w > 8192 || h > 8192 { return m }
     ch := 1
     if kind == 2 { ch = 3 }

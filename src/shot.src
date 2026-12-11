@@ -89,7 +89,8 @@ func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                 }
                 at := y*size + x
                 if key > zb[at] {
-                    zb[at] = key
+                    under := kind == 1 && zb[at] > -999999999999.0
+                    if !under { zb[at] = key }
                     r := w0*col[0] + w1*col[3] + w2*col[6]
                     g := w0*col[1] + w1*col[4] + w2*col[7]
                     bl := w0*col[2] + w1*col[5] + w2*col[8]
@@ -108,7 +109,15 @@ func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                     light := shade
                     // one metre grid lines
                     if kind == 1 && (tu - floor(tu) < 0.03 || tv - floor(tv) < 0.03) { light = shade * 0.8 }
-                    px[at] = clamp8(int(r*light*255.0))*65536 + clamp8(int(g*light*255.0))*256 + clamp8(int(bl*light*255.0))
+                    cr := clamp8(int(r*light*255.0))
+                    cg := clamp8(int(g*light*255.0))
+                    cb := clamp8(int(bl*light*255.0))
+                    if under {
+                        cr = (cr + px[at]/65536) / 2
+                        cg = (cg + (px[at]/256)%256) / 2
+                        cb = (cb + px[at]%256) / 2
+                    }
+                    px[at] = cr*65536 + cg*256 + cb
                 }
             }
             x = x + 1
@@ -133,6 +142,16 @@ func project(cam, p, size, sx, sy, sz) {
     }
 }
 
+// metres between ground lines
+func grid_step(radius) (g) {
+    g = 1.0
+    if radius > 12.0 { g = 10.0 }
+    if radius > 120.0 { g = 100.0 }
+    if radius < 0.8 { g = 0.1 }
+    if radius < 0.08 { g = 0.01 }
+    if radius < 0.008 { g = 0.001 }
+}
+
 func render(s, view, center, radius, size) (px) {
     px = make([]int, size*size)
     zb := make([]float, size*size)
@@ -147,27 +166,11 @@ func render(s, view, center, radius, size) (px) {
     sy := make([]float, 3)
     sz := make([]float, 3)
     none := no_img()
-    // ground at y = 0
-    g := radius * 1.3
-    ax := center[0] - g
-    bx := center[0] + g
-    az := center[2] - g
-    bz := center[2] + g
-    gc := []float{0.55, 0.56, 0.5, 0.55, 0.56, 0.5, 0.55, 0.56, 0.5}
-    t := 0
-    while t < 2 {
-        q := []float{ax, 0.0, az, bx, 0.0, az, bx, 0.0, bz}
-        if t == 1 { q = []float{ax, 0.0, az, bx, 0.0, bz, ax, 0.0, bz} }
-        quv := []float{q[0], q[2], q[3], q[5], q[6], q[8]}
-        project(cam, q, size, sx, sy, sz)
-        raster(px, zb, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
-        t = t + 1
-    }
     n := len(s.tex)
     p := make([]float, 9)
     uv := make([]float, 6)
     col := make([]float, 9)
-    t = 0
+    t := 0
     while t < n {
         k := 0
         while k < 9 {
@@ -210,6 +213,23 @@ func render(s, view, center, radius, size) (px) {
         } else {
             raster(px, zb, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp)
         }
+        t = t + 1
+    }
+    // ground at y = 0
+    g := radius * 1.3
+    ax := center[0] - g
+    bx := center[0] + g
+    az := center[2] - g
+    bz := center[2] + g
+    gc := []float{0.55, 0.56, 0.5, 0.55, 0.56, 0.5, 0.55, 0.56, 0.5}
+    t = 0
+    while t < 2 {
+        q := []float{ax, 0.0, az, bx, 0.0, az, bx, 0.0, bz}
+        if t == 1 { q = []float{ax, 0.0, az, bx, 0.0, bz, ax, 0.0, bz} }
+        step := grid_step(radius)
+        quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
+        project(cam, q, size, sx, sy, sz)
+        raster(px, zb, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
         t = t + 1
     }
     // seen edge-on the ground is a line
@@ -295,7 +315,7 @@ func shot_cli(a) {
     tris := make([]int, 0)
     notes := make([]string, 0)
     radii := make([]float, 0)
-    radius := 0.5
+    radius := 0.001
     i = 0
     while i < len(files) {
         s := load_soup(files[i], true)
@@ -307,13 +327,21 @@ func shot_cli(a) {
         rad := sqrt(ex*ex + ey*ey + ez*ez)
         if rad > radius { radius = rad }
         tris = append(tris, len(s.tex))
-        radii = append(radii, fmax(rad, 0.5))
+        radii = append(radii, fmax(rad, 0.001))
         k := 0
         while k < len(s.notes) {
             notes = append(notes, files[i] + ": " + s.notes[k])
             k = k + 1
         }
         soups = append(soups, s)
+        i = i + 1
+    }
+    grids := make([]float, 0)
+    i = 0
+    while i < len(files) {
+        span := radius
+        if fit { span = radii[i] }
+        grids = append(grids, grid_step(span))
         i = i + 1
     }
     gap := 4
@@ -335,7 +363,7 @@ func shot_cli(a) {
         i = i + 1
     }
     if write_png(out, Img{w: sw, h: sh, px: sheet}) < 0 { shot_fail("cannot write " + out) }
-    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"notes\":" + json(notes) + "}")
+    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"grid_m\":" + json(grids) + ",\"notes\":" + json(notes) + "}")
 }
 
 func fmin(a, b) (v) {

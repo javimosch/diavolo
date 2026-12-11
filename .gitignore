@@ -2,3 +2,4 @@ diavolo
 diavolo.mfl
 crash_*
 __pycache__/
+dist/

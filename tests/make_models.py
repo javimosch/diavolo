@@ -75,7 +75,7 @@ def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof"):
 
 EXPECT = ["--height", "4", "--footprint", "6x5", "--parts", "walls,roof", "--tris", "24"]
 CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("sunk", house(lift=-0.4), ["below_ground"]),
-         ("too_big", house(scale=1.75), ["footprint", "height", "tris"][:2]), ("detached", house(gap=0.8), ["detached_parts", "height"]),
+         ("too_big", house(scale=1.75), ["footprint", "height"]), ("detached", house(gap=0.8), ["detached_parts", "height"]),
          ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"])]
 
 

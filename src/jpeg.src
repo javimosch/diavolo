@@ -234,7 +234,7 @@ func decode_jpeg(b) (m) {
     pw := mx * hmax * 8
     ph := my * vmax * 8
     // all planes in one slice, each padded to the full MCU size
-    planes := make([]int, pw*ph*nc)
+    planes := alloc(pw*ph*nc)
     cs := make([]float, 64)
     x := 0
     while x < 8 {
@@ -292,7 +292,7 @@ func decode_jpeg(b) (m) {
                 idct(co, cs, tmp, block, 8, 0, 0)
                 i = 0
                 while i < 64 {
-                    planes[c*pw*ph + (y0 + i/8)*pw + x0 + i%8] = block[i]
+                    poke_u8(planes, c*pw*ph + (y0 + i/8)*pw + x0 + i%8, block[i])
                     i = i + 1
                 }
                 bi = bi + 1
@@ -306,13 +306,13 @@ func decode_jpeg(b) (m) {
     while y < h {
         x = 0
         while x < w {
-            yy := planes[(y*cv[0]/vmax)*pw + x*ch[0]/hmax]
+            yy := peek_u8(planes, (y*cv[0]/vmax)*pw + x*ch[0]/hmax)
             r := yy
             g := yy
             bl := yy
             if nc == 3 {
-                cb := float(planes[pw*ph + (y*cv[1]/vmax)*pw + x*ch[1]/hmax] - 128)
-                cr := float(planes[2*pw*ph + (y*cv[2]/vmax)*pw + x*ch[2]/hmax] - 128)
+                cb := float(peek_u8(planes, pw*ph + (y*cv[1]/vmax)*pw + x*ch[1]/hmax) - 128)
+                cr := float(peek_u8(planes, 2*pw*ph + (y*cv[2]/vmax)*pw + x*ch[2]/hmax) - 128)
                 r = clamp8(int(round(float(yy) + 1.402*cr)))
                 g = clamp8(int(round(float(yy) - 0.344136*cb - 0.714136*cr)))
                 bl = clamp8(int(round(float(yy) + 1.772*cb)))
@@ -322,5 +322,6 @@ func decode_jpeg(b) (m) {
         }
         y = y + 1
     }
+    free(planes)
     m = Img{w: w, h: h, px: px}
 }
