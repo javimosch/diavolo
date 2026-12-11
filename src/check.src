@@ -1,0 +1,228 @@
+// diavolo check: pre-render facts and problems of a model, as one JSON line.
+// Bounds are measured on the vertices; compressed files fall back to the
+// boxes their accessors declare.
+type Node struct {
+    name string
+    translation []float
+    rotation []float
+    scale []float
+    matrix []float
+}
+// what the caller expects of the model; zero values are not checked
+type Want struct {
+    height float
+    width float
+    depth float
+    parts []string
+    tris int
+}
+
+func u32(b, at) (v) {
+    v = byte_at(b, at) + byte_at(b, at+1)*256 + byte_at(b, at+2)*65536 + byte_at(b, at+3)*16777216
+}
+
+// row-major 4x4 product
+func mat_mul(a, b) (m) {
+    m = make([]float, 16)
+    r := 0
+    while r < 4 {
+        c := 0
+        while c < 4 {
+            m[r*4+c] = a[r*4]*b[c] + a[r*4+1]*b[4+c] + a[r*4+2]*b[8+c] + a[r*4+3]*b[12+c]
+            c = c + 1
+        }
+        r = r + 1
+    }
+}
+
+func node_matrix(n) (m) {
+    m = make([]float, 16)
+    if len(n.matrix) == 16 {
+        i := 0
+        while i < 16 {
+            m[(i%4)*4 + i/4] = n.matrix[i]
+            i = i + 1
+        }
+        return m
+    }
+    qx := 0.0
+    qy := 0.0
+    qz := 0.0
+    qw := 1.0
+    if len(n.rotation) == 4 {
+        qx = n.rotation[0]
+        qy = n.rotation[1]
+        qz = n.rotation[2]
+        qw = n.rotation[3]
+    }
+    m[0] = 1.0 - 2.0*(qy*qy + qz*qz)
+    m[1] = 2.0*(qx*qy - qz*qw)
+    m[2] = 2.0*(qx*qz + qy*qw)
+    m[4] = 2.0*(qx*qy + qz*qw)
+    m[5] = 1.0 - 2.0*(qx*qx + qz*qz)
+    m[6] = 2.0*(qy*qz - qx*qw)
+    m[8] = 2.0*(qx*qz - qy*qw)
+    m[9] = 2.0*(qy*qz + qx*qw)
+    m[10] = 1.0 - 2.0*(qx*qx + qy*qy)
+    if len(n.scale) == 3 {
+        r := 0
+        while r < 3 {
+            m[r*4] = m[r*4] * n.scale[0]
+            m[r*4+1] = m[r*4+1] * n.scale[1]
+            m[r*4+2] = m[r*4+2] * n.scale[2]
+            r = r + 1
+        }
+    }
+    if len(n.translation) == 3 {
+        m[3] = n.translation[0]
+        m[7] = n.translation[1]
+        m[11] = n.translation[2]
+    }
+    m[15] = 1.0
+}
+
+// boxes closer than gap on every axis
+func touching(a, b, gap) (yes) {
+    yes = true
+    r := 0
+    while r < 3 {
+        if a.lo[r] > b.hi[r] + gap || b.lo[r] > a.hi[r] + gap { yes = false }
+        r = r + 1
+    }
+}
+
+// parts not connected, through touching boxes, to the largest part
+func detached(parts) (names) {
+    names = make([]string, 0)
+    n := len(parts)
+    if n < 2 { return names }
+    seen := make([]int, n)
+    big := 0
+    i := 1
+    while i < n {
+        if parts[i].tris > parts[big].tris { big = i }
+        i = i + 1
+    }
+    seen[big] = 1
+    queue := make([]int, 0, n)
+    queue = append(queue, big)
+    at := 0
+    while at < len(queue) {
+        a := parts[queue[at]]
+        j := 0
+        while j < n {
+            if seen[j] == 0 && touching(a, parts[j], 0.05) {
+                seen[j] = 1
+                queue = append(queue, j)
+            }
+            j = j + 1
+        }
+        at = at + 1
+    }
+    i = 0
+    while i < n {
+        if seen[i] == 0 { names = append(names, parts[i].name) }
+        i = i + 1
+    }
+}
+
+func num(v) (s) {
+    s = str(round(v * 1000.0) / 1000.0)
+}
+
+func issue(list, code, detail) (out) {
+    out = append(list, "{\"code\":" + json(code) + ",\"detail\":" + json(detail) + "}")
+}
+
+func off(got, want, tol) (yes) {
+    yes = got > want * (1.0 + tol) || got < want * (1.0 - tol)
+}
+
+// returns the report and the exit code: 0 clean, 2 problems, 1 unreadable
+func check(path, want) (report, code) {
+    s := load_soup(path, false)
+    if s.err != "" {
+        report = "{\"file\":" + json(path) + ",\"error\":" + json(s.err) + "}"
+        code = 1
+        return report, code
+    }
+    parts := s.parts
+    lo := s.lo
+    hi := s.hi
+    tris := 0
+    names := make([]string, 0, len(parts))
+    i := 0
+    while i < len(parts) {
+        tris = tris + parts[i].tris
+        names = append(names, parts[i].name)
+        i = i + 1
+    }
+    textured := s.image_count > 0
+    issues := make([]string, 0)
+    if lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
+    if lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
+    loose := detached(parts)
+    if len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
+    if !textured { issues = issue(issues, "no_texture", "no image in the file") }
+    if want.height > 0.0 && off(hi[1], want.height, 0.15) { issues = issue(issues, "height", num(hi[1]) + " m, expected " + num(want.height)) }
+    if want.width > 0.0 {
+        w := hi[0] - lo[0]
+        d := hi[2] - lo[2]
+        if w > want.width + 0.25 || w < want.width * 0.6 || d > want.depth + 0.25 || d < want.depth * 0.6 { issues = issue(issues, "footprint", num(w) + " x " + num(d) + " m, expected " + num(want.width) + " x " + num(want.depth)) }
+    }
+    if len(want.parts) > 0 {
+        all := make(map[string]int)
+        i = 0
+        while i < len(s.names) {
+            all[s.names[i]] = 1
+            i = i + 1
+        }
+        i = 0
+        while i < len(want.parts) {
+            if !has(all, want.parts[i]) { issues = issue(issues, "missing_part", want.parts[i]) }
+            i = i + 1
+        }
+    }
+    if want.tris > 0 && off(float(tris), float(want.tris), 0.1) { issues = issue(issues, "tris", str(tris) + " triangles, expected " + str(want.tris)) }
+    report = "{\"file\":" + json(path) + ",\"size\":[" + num(hi[0]-lo[0]) + "," + num(hi[1]-lo[1]) + "," + num(hi[2]-lo[2]) + "],\"min_y\":" + num(lo[1]) + ",\"tris\":" + str(tris) + ",\"textured\":" + str(textured) + ",\"parts\":" + json(names) + ",\"notes\":" + json(s.notes) + ",\"issues\":[" + join(issues, ",") + "]}"
+    code = 0
+    if len(issues) > 0 { code = 2 }
+}
+
+func usage_fail(msg) {
+    println("{\"error\":" + json(msg) + "}")
+    exit(1)
+}
+
+func check_cli(a) {
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0}
+    i := 3
+    while i < len(a) {
+        if i + 1 >= len(a) { usage_fail("option " + a[i] + " needs a value") }
+        known := false
+        if a[i] == "--height" {
+            want.height = parse_float(a[i+1])
+            known = true
+        }
+        if a[i] == "--footprint" {
+            wd := split(a[i+1], "x")
+            if len(wd) != 2 { usage_fail("--footprint takes WxD, for example 6x5") }
+            want.width = parse_float(wd[0])
+            want.depth = parse_float(wd[1])
+            known = true
+        }
+        if a[i] == "--parts" {
+            want.parts = split(a[i+1], ",")
+            known = true
+        }
+        if a[i] == "--tris" {
+            want.tris = parse_int(a[i+1])
+            known = true
+        }
+        if !known { usage_fail("unknown option " + a[i]) }
+        i = i + 2
+    }
+    report, code := check(a[2], want)
+    println(report)
+    exit(code)
+}

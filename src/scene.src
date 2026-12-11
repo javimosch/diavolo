@@ -1,0 +1,476 @@
+// diavolo scene: flat 2D check of a scene description. x east, y south, metres.
+// The format is diavolo's own (see `diavolo guide`); other tools convert into it.
+type Ground struct {
+    rect []int
+    kind string
+}
+type Obj struct {
+    id string
+    at []int
+    size []int
+    cells []string
+}
+type Veh struct {
+    id string
+    model string
+    size []float
+    at []float
+    yaw float
+    from []float
+    to []float
+    t []float
+}
+type RoadPath struct {
+    path [][]float
+    width float
+}
+type Size struct {
+    x0 float
+    x1 float
+    z0 float
+    z1 float
+}
+// an oriented rectangle: centre, nose direction, half length, half width
+type Box struct {
+    cx float
+    cy float
+    ux float
+    uy float
+    hl float
+    hw float
+    id string
+}
+type Doc struct {
+    size []int
+    ground []Ground
+    roads []RoadPath
+    objects []Obj
+    vehicles []Veh
+}
+type Found struct {
+    list []string
+    totals map[string]int
+    codes []string
+}
+
+func report_issue(f, kind, a, b, x, y) (out) {
+    if !has(f.totals, kind) {
+        f.totals[kind] = 0
+        f.codes = append(f.codes, kind)
+    }
+    f.totals[kind] = f.totals[kind] + 1
+    if f.totals[kind] <= 15 {
+        ids := json(a)
+        if b != "" { ids = ids + "," + json(b) }
+        f.list = append(f.list, "{\"code\":" + json(kind) + ",\"ids\":[" + ids + "],\"at\":[" + num(x) + "," + num(y) + "]}")
+    }
+    out = f
+}
+
+func model_size(file) (s, ok) {
+    s = Size{x0: 0.0, x1: 0.0, z0: 0.0, z1: 0.0}
+    parts, err := glb_parts(file)
+    ok = err == "" && len(parts) > 0
+    if !ok { return s, ok }
+    s = Size{x0: parts[0].lo[0], x1: parts[0].hi[0], z0: parts[0].lo[2], z1: parts[0].hi[2]}
+    i := 1
+    while i < len(parts) {
+        if parts[i].lo[0] < s.x0 { s.x0 = parts[i].lo[0] }
+        if parts[i].hi[0] > s.x1 { s.x1 = parts[i].hi[0] }
+        if parts[i].lo[2] < s.z0 { s.z0 = parts[i].lo[2] }
+        if parts[i].hi[2] > s.z1 { s.z1 = parts[i].hi[2] }
+        i = i + 1
+    }
+}
+
+// where a vehicle is at time tau; ok is false while it is hidden
+func pose(m, s, id, tau) (b, ok) {
+    b = Box{cx: 0.0, cy: 0.0, ux: 1.0, uy: 0.0, hl: 0.0, hw: 0.0, id: id}
+    ok = true
+    f := 0.0
+    to := m.to
+    if len(to) < 2 { to = m.from }
+    if len(m.t) == 2 {
+        if tau < m.t[0] || tau > m.t[1] { ok = false }
+        if m.t[1] > m.t[0] { f = (tau - m.t[0]) / (m.t[1] - m.t[0]) }
+    }
+    x := m.from[0] + (to[0] - m.from[0]) * f
+    y := m.from[1] + (to[1] - m.from[1]) * f
+    rad := m.yaw * pi() / 180.0
+    c := cos(rad)
+    sn := sin(rad)
+    lx := (s.x0 + s.x1) / 2.0
+    lz := (s.z0 + s.z1) / 2.0
+    b.cx = x + lx * c + lz * sn
+    b.cy = y - lx * sn + lz * c
+    b.ux = c
+    b.uy = 0.0 - sn
+    b.hl = (s.x1 - s.x0) / 2.0
+    b.hw = (s.z1 - s.z0) / 2.0
+}
+
+func apart(a, b, x, y, slack) (yes) {
+    ra := a.hl * abs(a.ux*x + a.uy*y) + a.hw * abs(a.ux*y - a.uy*x)
+    rb := b.hl * abs(b.ux*x + b.uy*y) + b.hw * abs(b.ux*y - b.uy*x)
+    yes = abs((b.cx - a.cx)*x + (b.cy - a.cy)*y) > ra + rb - slack
+}
+
+// separating-axis test; touching by less than slack is not an overlap.
+// Allocates nothing: it runs for every pair at every time step.
+func boxes_hit(a, b, slack) (hit) {
+    reach := a.hl + a.hw + b.hl + b.hw
+    if abs(a.cx - b.cx) > reach || abs(a.cy - b.cy) > reach { return false }
+    hit = !apart(a, b, a.ux, a.uy, slack) && !apart(a, b, 0.0 - a.uy, a.ux, slack) && !apart(a, b, b.ux, b.uy, slack) && !apart(a, b, 0.0 - b.uy, b.ux, slack)
+}
+
+// unit direction of the nearest road centre line, and the distance to it
+func nearest_road(paths, x, y) (dx, dy, dist, half) {
+    dx = 1.0
+    dy = 0.0
+    dist = 1000000.0
+    half = 0.0
+    i := 0
+    while i < len(paths) {
+        p := paths[i].path
+        k := 1
+        while k < len(p) {
+            ax := p[k-1][0]
+            ay := p[k-1][1]
+            vx := p[k][0] - ax
+            vy := p[k][1] - ay
+            l2 := vx*vx + vy*vy
+            if l2 > 0.0 {
+                t := ((x-ax)*vx + (y-ay)*vy) / l2
+                if t < 0.0 { t = 0.0 }
+                if t > 1.0 { t = 1.0 }
+                d := hypot(x - ax - t*vx, y - ay - t*vy)
+                if d < dist {
+                    dist = d
+                    dx = vx / sqrt(l2)
+                    dy = vy / sqrt(l2)
+                    half = paths[i].width / 2.0
+                }
+            }
+            k = k + 1
+        }
+        i = i + 1
+    }
+}
+
+func fail(path, why) (out, code) {
+    out = "{\"file\":" + json(path) + ",\"error\":" + json(why) + "}"
+    code = 1
+}
+
+func scene(path, models) (out, code) {
+    text := read_file(path)
+    if text == "" || !json_valid(text) {
+        out, code = fail(path, "unreadable or invalid JSON")
+        return out, code
+    }
+    doc := parse(text, Doc{})
+    if len(doc.size) != 2 {
+        out, code = fail(path, "no size [w,h]; see diavolo guide")
+        return out, code
+    }
+    w := doc.size[0]
+    h := doc.size[1]
+    if w < 1 || h < 1 || w > 4000 || h > 4000 {
+        out, code = fail(path, "map size out of range")
+        return out, code
+    }
+    road := make([]int, w*h)
+    soft := make([]int, w*h)
+    owner := make([]int, w*h)
+    names := make([]string, 0)
+    names = append(names, "")
+    rects := make([]Box, 0)
+    f := Found{list: make([]string, 0), totals: make(map[string]int), codes: make([]string, 0)}
+    seen_pair := make(map[string]int)
+    i := 0
+    while i < len(doc.ground) {
+        g := doc.ground[i]
+        i = i + 1
+        if len(g.rect) != 4 {
+        out, code = fail(path, "a ground entry without rect [x,y,w,h]")
+        return out, code
+    }
+        y := g.rect[1]
+        while y < g.rect[1] + g.rect[3] {
+            x := g.rect[0]
+            while x < g.rect[0] + g.rect[2] {
+                if x >= 0 && y >= 0 && x < w && y < h {
+                    road[y*w+x] = 0
+                    soft[y*w+x] = 0
+                    if g.kind == "road" { road[y*w+x] = 1 }
+                    if g.kind == "soft" { soft[y*w+x] = 1 }
+                }
+                x = x + 1
+            }
+            y = y + 1
+        }
+    }
+    objects := len(doc.objects)
+    i = 0
+    while i < objects {
+        o := doc.objects[i]
+        i = i + 1
+        id := o.id
+        if id == "" { id = "object" + str(i) }
+        if len(o.at) != 2 {
+        out, code = fail(path, id + " has no at [x,y]")
+        return out, code
+    }
+        cols := 1
+        rows := 1
+        if len(o.cells) > 0 {
+            rows = len(o.cells)
+            cols = len(o.cells[0])
+        } else {
+            if len(o.size) == 2 {
+                cols = o.size[0]
+                rows = o.size[1]
+            }
+        }
+        names = append(names, id)
+        on_road := 0
+        outside := 0
+        y := 0
+        while y < rows {
+            x := 0
+            while x < cols {
+                gx := o.at[0] + x
+                gy := o.at[1] + y
+                x = x + 1
+                if len(o.cells) > 0 {
+                    ch := substr(o.cells[y], x-1, x)
+                    if ch == "." || ch == " " || ch == "" { continue }
+                }
+                if gx < 0 || gy < 0 || gx >= w || gy >= h {
+                    outside = outside + 1
+                    continue
+                }
+                at := gy*w + gx
+                if road[at] == 1 { on_road = on_road + 1 }
+                if owner[at] != 0 {
+                    key := str(owner[at]) + "/" + str(i)
+                    if !has(seen_pair, key) {
+                        seen_pair[key] = 1
+                        f = report_issue(f, "object_overlap", names[owner[at]], id, float(gx), float(gy))
+                    }
+                }
+                owner[at] = i
+            }
+            y = y + 1
+        }
+        if on_road > 0 { f = report_issue(f, "object_on_road", id, "", float(o.at[0]), float(o.at[1])) }
+        if outside > 0 { f = report_issue(f, "outside_map", id, "", float(o.at[0]), float(o.at[1])) }
+        rects = append(rects, Box{cx: float(o.at[0]) + float(cols)/2.0, cy: float(o.at[1]) + float(rows)/2.0, ux: 1.0, uy: 0.0, hl: float(cols)/2.0, hw: float(rows)/2.0, id: id})
+    }
+
+    paths := doc.roads
+    vehicles := make([]Veh, 0)
+    vids := make([]string, 0)
+    sizes := make([]Size, 0)
+    no_model := make(map[string]int)
+    end := 0.0
+    i = 0
+    while i < len(doc.vehicles) {
+        m := doc.vehicles[i]
+        id := m.id
+        if id == "" { id = "vehicle" + str(i+1) }
+        i = i + 1
+        if len(m.from) < 2 { m.from = m.at }
+        if len(m.from) < 2 {
+        out, code = fail(path, id + " has neither at nor from")
+        return out, code
+    }
+        sz := Size{x0: 0.0, x1: 0.0, z0: 0.0, z1: 0.0}
+        if len(m.size) == 2 {
+            sz = Size{x0: 0.0 - m.size[0]/2.0, x1: m.size[0]/2.0, z0: 0.0 - m.size[1]/2.0, z1: m.size[1]/2.0}
+        } else {
+            file := m.model
+            if !has_prefix(file, "/") { file = models + "/" + file }
+            got, ok := model_size(file)
+            if !ok {
+                no_model[id] = 1
+                continue
+            }
+            sz = got
+        }
+        yaw_text, ye := json_get(text, ".vehicles[" + str(i-1) + "].yaw")
+        if (ye != "" || yaw_text == "") && len(m.to) >= 2 { m.yaw = atan2(m.from[1] - m.to[1], m.to[0] - m.from[0]) * 180.0 / pi() }
+        vehicles = append(vehicles, m)
+        vids = append(vids, id)
+        sizes = append(sizes, sz)
+        if len(m.t) == 2 && m.t[1] > end { end = m.t[1] }
+    }
+    // each fault is reported once per vehicle or pair, at the first time it happens
+    steps := int(end * 4.0) + 1
+    step := 0
+    while step < steps {
+        tau := float(step) * 0.25
+        now := make([]Box, 0, len(vehicles))
+        k := 0
+        while k < len(vehicles) {
+            b, ok := pose(vehicles[k], sizes[k], vids[k], tau)
+            if ok { now = append(now, b) }
+            k = k + 1
+        }
+        a := 0
+        while a < len(now) {
+            b := now[a]
+            c := a + 1
+            while c < len(now) {
+                if boxes_hit(b, now[c], 0.15) {
+                    key := "vv" + b.id + "/" + now[c].id
+                    if !has(seen_pair, key) {
+                        seen_pair[key] = 1
+                        f = report_issue(f, "vehicle_overlap", b.id, now[c].id, b.cx, b.cy)
+                    }
+                }
+                c = c + 1
+            }
+            c = 0
+            while c < len(rects) {
+                if boxes_hit(b, rects[c], 0.3) {
+                    key := "vo" + b.id + "/" + rects[c].id
+                    if !has(seen_pair, key) {
+                        seen_pair[key] = 1
+                        f = report_issue(f, "vehicle_in_object", b.id, rects[c].id, b.cx, b.cy)
+                    }
+                }
+                c = c + 1
+            }
+            on_soft := 0
+            on_road := 0
+            u := -2
+            while u <= 2 {
+                v := -1
+                while v <= 1 {
+                    px := b.cx + b.ux * b.hl * float(u) * 0.45 - b.uy * b.hw * float(v) * 0.9
+                    py := b.cy + b.uy * b.hl * float(u) * 0.45 + b.ux * b.hw * float(v) * 0.9
+                    gx := int(floor(px))
+                    gy := int(floor(py))
+                    if gx >= 0 && gy >= 0 && gx < w && gy < h {
+                        on_soft = on_soft + soft[gy*w+gx]
+                        on_road = on_road + road[gy*w+gx]
+                    }
+                    v = v + 1
+                }
+                u = u + 1
+            }
+            if on_soft > 4 && !has(seen_pair, "off" + b.id) {
+                seen_pair["off" + b.id] = 1
+                f = report_issue(f, "vehicle_off_road", b.id, "", b.cx, b.cy)
+            }
+            if on_road > 7 && len(paths) > 0 {
+                dx, dy, dist, half := nearest_road(paths, b.cx, b.cy)
+                if dist <= half {
+                    if abs(b.ux*dx + b.uy*dy) < 0.94 && !has(seen_pair, "ax" + b.id) {
+                        seen_pair["ax" + b.id] = 1
+                        f = report_issue(f, "vehicle_across_road", b.id, "", b.cx, b.cy)
+                    }
+                    reach := b.hw * abs(b.ux*dx + b.uy*dy) + b.hl * abs(b.ux*dy - b.uy*dx)
+                    if dist + 0.1 < reach && !has(seen_pair, "cl" + b.id) {
+                        seen_pair["cl" + b.id] = 1
+                        f = report_issue(f, "vehicle_over_centre", b.id, "", b.cx, b.cy)
+                    }
+                }
+            }
+            a = a + 1
+        }
+        step = step + 1
+    }
+
+    // blocks: connected areas between roads, with the share of cells under objects
+    blocks := make([]string, 0)
+    mark := make([]int, w*h)
+    start := 0
+    while start < w*h {
+        if road[start] == 1 || mark[start] == 1 {
+            start = start + 1
+            continue
+        }
+        queue := make([]int, 0, 64)
+        queue = append(queue, start)
+        mark[start] = 1
+        at := 0
+        used := 0
+        x0 := w
+        y0 := h
+        x1 := 0
+        y1 := 0
+        while at < len(queue) {
+            p := queue[at]
+            col := p % w
+            row := p / w
+            if owner[p] != 0 { used = used + 1 }
+            if col < x0 { x0 = col }
+            if row < y0 { y0 = row }
+            if col + 1 > x1 { x1 = col + 1 }
+            if row + 1 > y1 { y1 = row + 1 }
+            if col > 0 && mark[p-1] == 0 && road[p-1] == 0 {
+                mark[p-1] = 1
+                queue = append(queue, p-1)
+            }
+            if col < w-1 && mark[p+1] == 0 && road[p+1] == 0 {
+                mark[p+1] = 1
+                queue = append(queue, p+1)
+            }
+            if row > 0 && mark[p-w] == 0 && road[p-w] == 0 {
+                mark[p-w] = 1
+                queue = append(queue, p-w)
+            }
+            if row < h-1 && mark[p+w] == 0 && road[p+w] == 0 {
+                mark[p+w] = 1
+                queue = append(queue, p+w)
+            }
+            at = at + 1
+        }
+        if len(queue) >= 200 { blocks = append(blocks, "{\"rect\":[" + str(x0) + "," + str(y0) + "," + str(x1) + "," + str(y1) + "],\"covered_pct\":" + num(100.0 * float(used) / float(len(queue))) + "}") }
+        start = start + 1
+    }
+    counts := make([]string, 0)
+    seen_codes := make([]string, 0)
+    i = 0
+    while i < len(f.codes) {
+        seen_codes = append(seen_codes, "" + f.codes[i])
+        i = i + 1
+    }
+    codes := sort(seen_codes)
+    i = 0
+    while i < len(codes) {
+        counts = append(counts, json(codes[i]) + ":" + str(f.totals[codes[i]]))
+        i = i + 1
+    }
+    out = "{\"file\":" + json(path) + ",\"objects\":" + str(objects) + ",\"vehicles\":" + str(len(vehicles)) + ",\"unsized\":" + json(sort(keys(no_model))) + ",\"counts\":{" + join(counts, ",") + "},\"issues\":[" + join(f.list, ",") + "],\"blocks\":[" + join(blocks, ",") + "]}"
+    code = 0
+    if len(codes) > 0 { code = 2 }
+}
+
+func dir_of(path) (d) {
+    parts := split(path, "/")
+    d = "."
+    if len(parts) > 1 {
+        d = parts[0]
+        i := 1
+        while i < len(parts) - 1 {
+            d = d + "/" + parts[i]
+            i = i + 1
+        }
+    }
+}
+
+// model paths are relative to --models, by default the scene file's directory
+func scene_cli(a) {
+    models := dir_of(a[2])
+    i := 3
+    while i + 1 < len(a) {
+        if a[i] == "--models" { models = a[i+1] }
+        i = i + 2
+    }
+    out, code := scene(a[2], models)
+    println(out)
+    exit(code)
+}

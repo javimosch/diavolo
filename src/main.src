@@ -1,0 +1,35 @@
+func version() (v) {
+    v = "0.1.0"
+}
+
+func main() {
+    a := args()
+    if len(a) >= 2 && (a[1] == "--version" || a[1] == "version") {
+        println("diavolo " + version())
+        return
+    }
+    if len(a) >= 2 && (a[1] == "guide" || a[1] == "--help" || a[1] == "help") {
+        guide()
+        return
+    }
+    if len(a) >= 3 && a[1] == "scene" {
+        scene_cli(a)
+        return
+    }
+    if len(a) >= 3 && a[1] == "check" {
+        check_cli(a)
+        return
+    }
+    if len(a) >= 3 && a[1] == "shot" {
+        shot_cli(a)
+        return
+    }
+    // texture decoder alone, used by the tests
+    if len(a) >= 4 && a[1] == "decode" {
+        im := decode_image(read_file_bytes(a[2]))
+        if im.w == 0 || write_png(a[3], im) < 0 { exit(1) }
+        return
+    }
+    println("{\"error\":\"usage: diavolo check|shot|scene|guide|version\"}")
+    exit(1)
+}

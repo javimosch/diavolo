@@ -1,0 +1,326 @@
+// baseline (sequential Huffman) JPEG. Progressive files are not decoded.
+// bit reader state: st[0] position, st[1] bit buffer, st[2] bits held
+func jbit(b, st) (v) {
+    if st[2] == 0 {
+        c := 0
+        if st[0] < len(b) { c = byte_at(b, st[0]) }
+        if c == 255 {
+            nx := byte_at(b, st[0]+1)
+            if nx == 0 {
+                st[0] = st[0] + 2
+            } else {
+                c = 0
+            }
+        } else {
+            st[0] = st[0] + 1
+        }
+        st[1] = c
+        st[2] = 8
+    }
+    st[2] = st[2] - 1
+    v = (st[1] >> st[2]) & 1
+}
+
+// n bits as a signed JPEG magnitude
+func jval(b, st, n) (v) {
+    v = 0
+    i := 0
+    while i < n {
+        v = v*2 + jbit(b, st)
+        i = i + 1
+    }
+    if n > 0 && v < (1 << (n-1)) { v = v - (1 << n) + 1 }
+}
+
+// next symbol of table t
+func jsym(b, st, maxc, off, vals, t) (v) {
+    code := jbit(b, st)
+    l := 1
+    while l < 16 && code > maxc[t*17+l] {
+        code = code*2 + jbit(b, st)
+        l = l + 1
+    }
+    i := off[t*17+l] + code
+    v = 0
+    if i >= 0 && i < 256 { v = vals[t*256+i] }
+}
+
+func clamp8(v) (c) {
+    c = v
+    if c < 0 { c = 0 }
+    if c > 255 { c = 255 }
+}
+
+// inverse DCT of one 8x8 block into plane at (x0,y0)
+func idct(co, cs, tmp, plane, pw, x0, y0) {
+    flat := true
+    i := 1
+    while i < 64 {
+        if co[i] != 0.0 { flat = false }
+        i = i + 1
+    }
+    if flat {
+        dc := clamp8(int(round(co[0] / 8.0)) + 128)
+        y := 0
+        while y < 8 {
+            x := 0
+            while x < 8 {
+                plane[(y0+y)*pw + x0+x] = dc
+                x = x + 1
+            }
+            y = y + 1
+        }
+        return
+    }
+    u := 0
+    while u < 8 {
+        x := 0
+        while x < 8 {
+            s := 0.0
+            v := 0
+            while v < 8 {
+                s = s + cs[x*8+v] * co[u*8+v]
+                v = v + 1
+            }
+            tmp[u*8+x] = s
+            x = x + 1
+        }
+        u = u + 1
+    }
+    y := 0
+    while y < 8 {
+        x := 0
+        while x < 8 {
+            s := 0.0
+            u = 0
+            while u < 8 {
+                s = s + cs[y*8+u] * tmp[u*8+x]
+                u = u + 1
+            }
+            plane[(y0+y)*pw + x0+x] = clamp8(int(round(s)) + 128)
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func decode_jpeg(b) (m) {
+    m = no_img()
+    zz := []int{0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63}
+    quant := make([]int, 4*64)
+    maxc := make([]int, 8*17)
+    off := make([]int, 8*17)
+    vals := make([]int, 8*256)
+    cid := make([]int, 4)
+    ch := make([]int, 4)
+    cv := make([]int, 4)
+    cq := make([]int, 4)
+    cdc := make([]int, 4)
+    cac := make([]int, 4)
+    nc := 0
+    w := 0
+    h := 0
+    restart := 0
+    at := 2
+    scan := 0
+    while scan == 0 && at + 4 <= len(b) {
+        if byte_at(b, at) != 255 { return m }
+        mk := byte_at(b, at+1)
+        if mk == 255 {
+            at = at + 1
+            continue
+        }
+        n := be16(b, at+2)
+        p := at + 4
+        end := at + 2 + n
+        if n < 2 || end > len(b) { return m }
+        if mk == 219 {
+            while p < end {
+                pq := byte_at(b, p) / 16
+                tq := byte_at(b, p) % 4
+                if tq < 0 { return m }
+                p = p + 1
+                i := 0
+                while i < 64 {
+                    if pq == 0 {
+                        quant[tq*64+i] = byte_at(b, p)
+                        p = p + 1
+                    } else {
+                        quant[tq*64+i] = be16(b, p)
+                        p = p + 2
+                    }
+                    i = i + 1
+                }
+            }
+        }
+        if mk == 196 {
+            while p < end {
+                t := (byte_at(b, p) / 16 % 2) * 4 + byte_at(b, p) % 4
+                if t < 0 { return m }
+                counts := p + 1
+                q := p + 17
+                code := 0
+                k := 0
+                l := 1
+                while l <= 16 {
+                    cnt := byte_at(b, counts + l - 1)
+                    off[t*17+l] = k - code
+                    i := 0
+                    while i < cnt && k < 256 {
+                        vals[t*256+k] = byte_at(b, q + k)
+                        k = k + 1
+                        code = code + 1
+                        i = i + 1
+                    }
+                    maxc[t*17+l] = code - 1
+                    code = code * 2
+                    l = l + 1
+                }
+                p = q + k
+            }
+        }
+        if mk == 192 || mk == 193 {
+            h = be16(b, p+1)
+            w = be16(b, p+3)
+            nc = byte_at(b, p+5)
+            if nc != 1 && nc != 3 { return m }
+            i := 0
+            while i < nc {
+                cid[i] = byte_at(b, p+6+i*3)
+                ch[i] = byte_at(b, p+7+i*3) / 16
+                cv[i] = byte_at(b, p+7+i*3) % 16
+                cq[i] = byte_at(b, p+8+i*3) % 4
+                if ch[i] < 1 || ch[i] > 4 || cv[i] < 1 || cv[i] > 4 || cq[i] < 0 { return m }
+                i = i + 1
+            }
+        }
+        if mk == 194 { return m }
+        if mk == 221 { restart = be16(b, p) }
+        if mk == 218 {
+            if byte_at(b, p) != nc { return m }
+            i := 0
+            while i < nc {
+                sel := byte_at(b, p+2+i*2)
+                j := 0
+                while j < nc {
+                    if cid[j] == byte_at(b, p+1+i*2) {
+                        cdc[j] = sel / 16 % 4
+                        cac[j] = 4 + sel % 4
+                    }
+                    j = j + 1
+                }
+                i = i + 1
+            }
+            scan = end
+        }
+        at = end
+    }
+    if scan == 0 || w < 1 || h < 1 || w > 8192 || h > 8192 || (nc != 1 && nc != 3) { return m }
+    // a single component is not interleaved: one block per MCU
+    if nc == 1 {
+        ch[0] = 1
+        cv[0] = 1
+    }
+    hmax := 1
+    vmax := 1
+    c := 0
+    while c < nc {
+        if ch[c] > hmax { hmax = ch[c] }
+        if cv[c] > vmax { vmax = cv[c] }
+        c = c + 1
+    }
+    mx := (w + hmax*8 - 1) / (hmax*8)
+    my := (h + vmax*8 - 1) / (vmax*8)
+    pw := mx * hmax * 8
+    ph := my * vmax * 8
+    // all planes in one slice, each padded to the full MCU size
+    planes := make([]int, pw*ph*nc)
+    cs := make([]float, 64)
+    x := 0
+    while x < 8 {
+        u := 0
+        while u < 8 {
+            amp := 0.5
+            if u == 0 { amp = 0.5 / sqrt(2.0) }
+            cs[x*8+u] = amp * cos(float((2*x+1)*u) * 3.14159265358979 / 16.0)
+            u = u + 1
+        }
+        x = x + 1
+    }
+    st := []int{scan, 0, 0}
+    pred := make([]int, 4)
+    co := make([]float, 64)
+    tmp := make([]float, 64)
+    block := make([]int, 64)
+    mcu := 0
+    while mcu < mx*my {
+        if restart > 0 && mcu > 0 && mcu % restart == 0 {
+            while st[0] + 1 < len(b) && !(byte_at(b, st[0]) == 255 && byte_at(b, st[0]+1) >= 208 && byte_at(b, st[0]+1) <= 215) {
+                st[0] = st[0] + 1
+            }
+            st[0] = st[0] + 2
+            st[2] = 0
+            pred = make([]int, 4)
+        }
+        c = 0
+        while c < nc {
+            bi := 0
+            while bi < ch[c]*cv[c] {
+                i := 0
+                while i < 64 {
+                    co[i] = 0.0
+                    i = i + 1
+                }
+                s := jsym(b, st, maxc, off, vals, cdc[c])
+                pred[c] = pred[c] + jval(b, st, s)
+                co[0] = float(pred[c] * quant[cq[c]*64])
+                k := 1
+                while k < 64 {
+                    rs := jsym(b, st, maxc, off, vals, cac[c])
+                    if rs % 16 == 0 {
+                        if rs != 240 { break }
+                        k = k + 16
+                    } else {
+                        k = k + rs/16
+                        if k < 64 { co[zz[k]] = float(jval(b, st, rs % 16) * quant[cq[c]*64+k]) }
+                        k = k + 1
+                    }
+                }
+                // write at this component's own resolution
+                x0 := (mcu % mx) * ch[c] * 8 + (bi % ch[c]) * 8
+                y0 := (mcu / mx) * cv[c] * 8 + (bi / ch[c]) * 8
+                idct(co, cs, tmp, block, 8, 0, 0)
+                i = 0
+                while i < 64 {
+                    planes[c*pw*ph + (y0 + i/8)*pw + x0 + i%8] = block[i]
+                    i = i + 1
+                }
+                bi = bi + 1
+            }
+            c = c + 1
+        }
+        mcu = mcu + 1
+    }
+    px := make([]int, w*h)
+    y := 0
+    while y < h {
+        x = 0
+        while x < w {
+            yy := planes[(y*cv[0]/vmax)*pw + x*ch[0]/hmax]
+            r := yy
+            g := yy
+            bl := yy
+            if nc == 3 {
+                cb := float(planes[pw*ph + (y*cv[1]/vmax)*pw + x*ch[1]/hmax] - 128)
+                cr := float(planes[2*pw*ph + (y*cv[2]/vmax)*pw + x*ch[2]/hmax] - 128)
+                r = clamp8(int(round(float(yy) + 1.402*cr)))
+                g = clamp8(int(round(float(yy) - 0.344136*cb - 0.714136*cr)))
+                bl = clamp8(int(round(float(yy) + 1.772*cb)))
+            }
+            px[y*w+x] = r*65536 + g*256 + bl
+            x = x + 1
+        }
+        y = y + 1
+    }
+    m = Img{w: w, h: h, px: px}
+}

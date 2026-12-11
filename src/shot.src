@@ -1,0 +1,349 @@
+// diavolo shot: CPU stills of one or more models. One row per model, one column per view.
+type Cam struct {
+    r []float
+    u []float
+    d []float
+    c []float
+    dist float
+    focal float
+    persp bool
+}
+
+func dot3(a, x, y, z) (v) {
+    v = a[0]*x + a[1]*y + a[2]*z
+}
+
+// az, el in degrees; radius is shared by all models so sizes compare
+func camera(view, center, radius, size) (cam) {
+    az := 35.0
+    el := 25.0
+    persp := true
+    far := 1.0
+    if view == "top" {
+        az = 0.0
+        el = 90.0
+        persp = false
+    }
+    if view == "side" {
+        az = 90.0
+        el = 0.0
+        persp = false
+    }
+    if view == "front" {
+        az = 0.0
+        el = 0.0
+        persp = false
+    }
+    if view == "game" {
+        el = 50.0
+        far = 3.0
+    }
+    a := az * 3.14159265358979 / 180.0
+    e := el * 3.14159265358979 / 180.0
+    d := []float{cos(e)*sin(a), sin(e), cos(e)*cos(a)}
+    r := []float{cos(a), 0.0, -sin(a)}
+    u := []float{d[1]*r[2] - d[2]*r[1], d[2]*r[0] - d[0]*r[2], d[0]*r[1] - d[1]*r[0]}
+    half := 15.0 * 3.14159265358979 / 180.0
+    dist := radius / sin(half)
+    focal := float(size) * 0.48 / tan(half)
+    if !persp { focal = float(size) * 0.48 / radius }
+    cam = Cam{r: r, u: u, d: d, c: center, dist: dist * far, focal: focal, persp: persp}
+}
+
+// one triangle: screen x,y and depth z per corner, then attributes
+// kind 0 model, 1 ground grid (uv carries world x,z)
+func raster(px, zb, size, sx, sy, sz, uv, col, shade, im, textured, kind, persp) {
+    area := (sx[1]-sx[0])*(sy[2]-sy[0]) - (sy[1]-sy[0])*(sx[2]-sx[0])
+    if area < 0.000001 && area > -0.000001 { return }
+    x0 := int(floor(fmin(sx[0], fmin(sx[1], sx[2]))))
+    x1 := int(ceil(fmax(sx[0], fmax(sx[1], sx[2]))))
+    y0 := int(floor(fmin(sy[0], fmin(sy[1], sy[2]))))
+    y1 := int(ceil(fmax(sy[0], fmax(sy[1], sy[2]))))
+    if x0 < 0 { x0 = 0 }
+    if y0 < 0 { y0 = 0 }
+    if x1 > size-1 { x1 = size-1 }
+    if y1 > size-1 { y1 = size-1 }
+    iz0 := 1.0 / sz[0]
+    iz1 := 1.0 / sz[1]
+    iz2 := 1.0 / sz[2]
+    y := y0
+    while y <= y1 {
+        fy := float(y) + 0.5
+        x := x0
+        while x <= x1 {
+            fx := float(x) + 0.5
+            w0 := ((sx[2]-sx[1])*(fy-sy[1]) - (sy[2]-sy[1])*(fx-sx[1])) / area
+            w1 := ((sx[0]-sx[2])*(fy-sy[2]) - (sy[0]-sy[2])*(fx-sx[2])) / area
+            w2 := 1.0 - w0 - w1
+            if w0 >= -0.000001 && w1 >= -0.000001 && w2 >= -0.000001 {
+                key := -(w0*sz[0] + w1*sz[1] + w2*sz[2])
+                if persp {
+                    q0 := w0*iz0
+                    q1 := w1*iz1
+                    q2 := w2*iz2
+                    qs := q0 + q1 + q2
+                    key = qs
+                    w0 = q0/qs
+                    w1 = q1/qs
+                    w2 = 1.0 - w0 - w1
+                }
+                at := y*size + x
+                if key > zb[at] {
+                    zb[at] = key
+                    r := w0*col[0] + w1*col[3] + w2*col[6]
+                    g := w0*col[1] + w1*col[4] + w2*col[7]
+                    bl := w0*col[2] + w1*col[5] + w2*col[8]
+                    tu := w0*uv[0] + w1*uv[2] + w2*uv[4]
+                    tv := w0*uv[1] + w1*uv[3] + w2*uv[5]
+                    if textured {
+                        ix := int((tu - floor(tu)) * float(im.w))
+                        iy := int((tv - floor(tv)) * float(im.h))
+                        if ix >= im.w { ix = im.w - 1 }
+                        if iy >= im.h { iy = im.h - 1 }
+                        t := im.px[iy*im.w+ix]
+                        r = r * float(t / 65536) / 255.0
+                        g = g * float((t / 256) % 256) / 255.0
+                        bl = bl * float(t % 256) / 255.0
+                    }
+                    light := shade
+                    // one metre grid lines
+                    if kind == 1 && (tu - floor(tu) < 0.03 || tv - floor(tv) < 0.03) { light = shade * 0.8 }
+                    px[at] = clamp8(int(r*light*255.0))*65536 + clamp8(int(g*light*255.0))*256 + clamp8(int(bl*light*255.0))
+                }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func project(cam, p, size, sx, sy, sz) {
+    i := 0
+    while i < 3 {
+        x := p[i*3] - cam.c[0]
+        y := p[i*3+1] - cam.c[1]
+        z := p[i*3+2] - cam.c[2]
+        depth := cam.dist - dot3(cam.d, x, y, z)
+        k := cam.focal
+        if cam.persp { k = cam.focal / depth }
+        sx[i] = float(size)/2.0 + dot3(cam.r, x, y, z)*k
+        sy[i] = float(size)/2.0 - dot3(cam.u, x, y, z)*k
+        sz[i] = depth
+        i = i + 1
+    }
+}
+
+func render(s, view, center, radius, size) (px) {
+    px = make([]int, size*size)
+    zb := make([]float, size*size)
+    i := 0
+    while i < size*size {
+        px[i] = 203*65536 + 214*256 + 226
+        zb[i] = -1000000000000.0
+        i = i + 1
+    }
+    cam := camera(view, center, radius, size)
+    sx := make([]float, 3)
+    sy := make([]float, 3)
+    sz := make([]float, 3)
+    none := no_img()
+    // ground at y = 0
+    g := radius * 1.3
+    ax := center[0] - g
+    bx := center[0] + g
+    az := center[2] - g
+    bz := center[2] + g
+    gc := []float{0.55, 0.56, 0.5, 0.55, 0.56, 0.5, 0.55, 0.56, 0.5}
+    t := 0
+    while t < 2 {
+        q := []float{ax, 0.0, az, bx, 0.0, az, bx, 0.0, bz}
+        if t == 1 { q = []float{ax, 0.0, az, bx, 0.0, bz, ax, 0.0, bz} }
+        quv := []float{q[0], q[2], q[3], q[5], q[6], q[8]}
+        project(cam, q, size, sx, sy, sz)
+        raster(px, zb, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
+        t = t + 1
+    }
+    n := len(s.tex)
+    p := make([]float, 9)
+    uv := make([]float, 6)
+    col := make([]float, 9)
+    t = 0
+    while t < n {
+        k := 0
+        while k < 9 {
+            p[k] = s.pos[t*9+k]
+            col[k] = s.col[t*9+k]
+            k = k + 1
+        }
+        k = 0
+        while k < 6 {
+            uv[k] = s.uv[t*6+k]
+            k = k + 1
+        }
+        ex := p[3] - p[0]
+        ey := p[4] - p[1]
+        ez := p[5] - p[2]
+        fx := p[6] - p[0]
+        fy := p[7] - p[1]
+        fz := p[8] - p[2]
+        nx := ey*fz - ez*fy
+        ny := ez*fx - ex*fz
+        nz := ex*fy - ey*fx
+        ln := sqrt(nx*nx + ny*ny + nz*nz)
+        if ln > 0.0 {
+            nx = nx/ln
+            ny = ny/ln
+            nz = nz/ln
+        }
+        // both sides are drawn, lit as seen from the camera
+        if dot3(cam.d, nx, ny, nz) < 0.0 {
+            nx = -nx
+            ny = -ny
+            nz = -nz
+        }
+        lit := nx*0.40 + ny*0.82 + nz*0.41
+        if lit < 0.0 { lit = 0.0 }
+        shade := 0.45 + 0.6*lit
+        project(cam, p, size, sx, sy, sz)
+        if s.tex[t] >= 0 {
+            raster(px, zb, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp)
+        } else {
+            raster(px, zb, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp)
+        }
+        t = t + 1
+    }
+    // seen edge-on the ground is a line
+    if view == "side" || view == "front" {
+        line := int(float(size)/2.0 + center[1]*cam.focal)
+        if line >= 0 && line < size {
+            i = 0
+            while i < size {
+                px[line*size+i] = 80*65536 + 80*256 + 70
+                i = i + 1
+            }
+        }
+    }
+}
+
+// average 2x2 into the sheet at (ox, oy)
+func blit(sheet, sw, px, size, ox, oy) {
+    out := size / 2
+    y := 0
+    while y < out {
+        x := 0
+        while x < out {
+            a := px[2*y*size + 2*x]
+            b := px[2*y*size + 2*x+1]
+            c := px[(2*y+1)*size + 2*x]
+            d := px[(2*y+1)*size + 2*x+1]
+            r := (a/65536 + b/65536 + c/65536 + d/65536) / 4
+            g := ((a/256)%256 + (b/256)%256 + (c/256)%256 + (d/256)%256) / 4
+            bl := (a%256 + b%256 + c%256 + d%256) / 4
+            sheet[(oy+y)*sw + ox+x] = r*65536 + g*256 + bl
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+func shot_fail(msg) {
+    println("{\"error\":" + json(msg) + "}")
+    exit(1)
+}
+
+func shot_cli(a) {
+    files := make([]string, 0)
+    views := []string{"34", "top", "side", "game"}
+    out := "shot.png"
+    tile := 384
+    fit := false
+    i := 2
+    while i < len(a) {
+        if a[i] == "-o" && i+1 < len(a) {
+            out = a[i+1]
+            i = i + 2
+        } else {
+            if a[i] == "--views" && i+1 < len(a) {
+                views = split(a[i+1], ",")
+                i = i + 2
+            } else {
+                if a[i] == "--size" && i+1 < len(a) {
+                    tile = parse_int(a[i+1])
+                    i = i + 2
+                } else {
+                    if a[i] == "--fit" {
+                        fit = true
+                    } else {
+                        if has_prefix(a[i], "-") { shot_fail("unknown option or missing value: " + a[i]) }
+                        files = append(files, a[i])
+                    }
+                    i = i + 1
+                }
+            }
+        }
+    }
+    if len(files) == 0 { shot_fail("no model given") }
+    if tile < 64 || tile > 2048 { shot_fail("--size must be 64..2048") }
+    i = 0
+    while i < len(views) {
+        v := views[i]
+        if v != "34" && v != "top" && v != "side" && v != "front" && v != "game" { shot_fail("unknown view " + v + " (34, top, side, front, game)") }
+        i = i + 1
+    }
+    if len(files) * len(views) * tile * tile > 40000000 { shot_fail("sheet too large: use fewer files or a smaller --size") }
+    soups := make([]Soup, 0)
+    tris := make([]int, 0)
+    notes := make([]string, 0)
+    radii := make([]float, 0)
+    radius := 0.5
+    i = 0
+    while i < len(files) {
+        s := load_soup(files[i], true)
+        if s.err != "" { shot_fail(files[i] + ": " + s.err) }
+        // from the model's centre to its farthest corner, ground contact included
+        ex := (s.hi[0] - s.lo[0]) / 2.0
+        ey := (fmax(s.hi[1], 0.0) - fmin(s.lo[1], 0.0)) / 2.0
+        ez := (s.hi[2] - s.lo[2]) / 2.0
+        rad := sqrt(ex*ex + ey*ey + ez*ez)
+        if rad > radius { radius = rad }
+        tris = append(tris, len(s.tex))
+        radii = append(radii, fmax(rad, 0.5))
+        k := 0
+        while k < len(s.notes) {
+            notes = append(notes, files[i] + ": " + s.notes[k])
+            k = k + 1
+        }
+        soups = append(soups, s)
+        i = i + 1
+    }
+    gap := 4
+    sw := len(views)*(tile+gap) - gap
+    sh := len(files)*(tile+gap) - gap
+    sheet := make([]int, sw*sh)
+    i = 0
+    while i < len(soups) {
+        s := soups[i]
+        center := []float{(s.lo[0]+s.hi[0])/2.0, (fmax(s.hi[1], 0.0) + fmin(s.lo[1], 0.0))/2.0, (s.lo[2]+s.hi[2])/2.0}
+        k := 0
+        while k < len(views) {
+            span := radius
+            if fit { span = radii[i] }
+            px := render(s, views[k], center, span, tile*2)
+            blit(sheet, sw, px, tile*2, k*(tile+gap), i*(tile+gap))
+            k = k + 1
+        }
+        i = i + 1
+    }
+    if write_png(out, Img{w: sw, h: sh, px: sheet}) < 0 { shot_fail("cannot write " + out) }
+    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"notes\":" + json(notes) + "}")
+}
+
+func fmin(a, b) (v) {
+    v = a
+    if b < a { v = b }
+}
+
+func fmax(a, b) (v) {
+    v = a
+    if b > a { v = b }
+}

@@ -1,0 +1,18 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: machin
+        run: |
+          B=https://github.com/javimosch/machin/releases/download/v0.152.0
+          curl -fsSLO $B/machin-v0.152.0-linux-amd64
+          curl -fsSL $B/SHA256SUMS.txt | grep ' machin-v0.152.0-linux-amd64$' | sha256sum -c -
+          sudo install -m755 machin-v0.152.0-linux-amd64 /usr/local/bin/machin
+          sudo apt-get install -y zlib1g-dev
+      - run: ./build.sh
+      - run: python3 tests/test.py ./diavolo
+      - run: python3 tests/fuzz.py ./diavolo 300

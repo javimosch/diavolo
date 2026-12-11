@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""make_models.py <outdir>: small glTF models with known faults, standard library only."""
+import base64, json, os, struct, sys, zlib
+
+
+def png(w, h):
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    rows = b"".join(b"\0" + b"".join(bytes(((x * 60) % 256, (y * 60) % 256, 160)) for x in range(w)) for y in range(h))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
+def box(sx, sy, sz):
+    """24 vertices, 12 triangles, standing on y=0"""
+    pos, uv, idx = [], [], []
+    hx, hz = sx / 2, sz / 2
+    c = [(-hx, 0, -hz), (hx, 0, -hz), (hx, sy, -hz), (-hx, sy, -hz), (-hx, 0, hz), (hx, 0, hz), (hx, sy, hz), (-hx, sy, hz)]
+    for f in [(0, 3, 2, 1), (4, 5, 6, 7), (0, 4, 7, 3), (1, 2, 6, 5), (3, 7, 6, 2), (0, 1, 5, 4)]:
+        n = len(pos)
+        pos += [c[i] for i in f]
+        uv += [(0, 1), (0, 0), (1, 0), (1, 1)]
+        idx += [n, n + 1, n + 2, n, n + 2, n + 3]
+    return pos, uv, idx
+
+
+def model(parts, textured=True):
+    """parts: (name, size, translation)"""
+    blob = bytearray()
+    g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
+
+    def view(data):
+        while len(blob) % 4:
+            blob.append(0)
+        g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        return len(g["bufferViews"]) - 1
+
+    def acc(data, kind, count, typ, extra=None):
+        a = {"bufferView": view(data), "componentType": kind, "count": count, "type": typ}
+        a.update(extra or {})
+        g["accessors"].append(a)
+        return len(g["accessors"]) - 1
+
+    for name, size, at in parts:
+        pos, uv, idx = box(*size)
+        p = acc(b"".join(struct.pack("<3f", *v) for v in pos), 5126, len(pos), "VEC3",
+                {"min": [min(v[i] for v in pos) for i in range(3)], "max": [max(v[i] for v in pos) for i in range(3)]})
+        t = acc(b"".join(struct.pack("<2f", *v) for v in uv), 5126, len(uv), "VEC2")
+        i = acc(struct.pack("<%dH" % len(idx), *idx), 5123, len(idx), "SCALAR")
+        prim = {"attributes": {"POSITION": p, "TEXCOORD_0": t}, "indices": i}
+        if textured:
+            prim["material"] = 0
+        g["meshes"].append({"primitives": [prim]})
+        g["scenes"][0]["nodes"].append(len(g["nodes"]))
+        g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1, "translation": list(at)})
+    if textured:
+        g["images"] = [{"mimeType": "image/png", "bufferView": view(png(4, 4))}]
+        g["textures"] = [{"source": 0}]
+        g["materials"] = [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]
+    g["buffers"] = [{"byteLength": len(blob)}]
+    return g, bytes(blob)
+
+
+def glb(g, blob):
+    js = json.dumps(g).encode()
+    js += b" " * (-len(js) % 4)
+    blob += b"\0" * (-len(blob) % 4)
+    return struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(blob)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
+
+
+def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof"):
+    s = scale
+    return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex)
+
+
+EXPECT = ["--height", "4", "--footprint", "6x5", "--parts", "walls,roof", "--tris", "24"]
+CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("sunk", house(lift=-0.4), ["below_ground"]),
+         ("too_big", house(scale=1.75), ["footprint", "height", "tris"][:2]), ("detached", house(gap=0.8), ["detached_parts", "height"]),
+         ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"])]
+
+
+def main(out):
+    os.makedirs(out, exist_ok=True)
+    manifest = []
+    for name, (g, blob), faults in CASES:
+        open(os.path.join(out, name + ".glb"), "wb").write(glb(g, blob))
+        manifest.append({"file": name + ".glb", "faults": faults, "args": EXPECT})
+    g, blob = house()
+    open(os.path.join(out, "separate.bin"), "wb").write(blob)
+    g["buffers"][0]["uri"] = "separate.bin"
+    json.dump(g, open(os.path.join(out, "separate.gltf"), "w"))
+    g["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(blob).decode()
+    json.dump(g, open(os.path.join(out, "embedded.gltf"), "w"))
+    manifest += [{"file": f, "faults": [], "args": EXPECT} for f in ("separate.gltf", "embedded.gltf")]
+    json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)
+
+
+if __name__ == "__main__":
+    main(sys.argv[1])
