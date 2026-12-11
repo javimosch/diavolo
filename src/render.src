@@ -126,7 +126,7 @@ func ground_map(doc, scale) (m) {
             }
         }
     }
-    m = Img{w: w, h: h, px: px}
+    m = Img{w: w, h: h, px: px, a: make([]int, 0)}
 }
 
 // ground by casting a ray per pixel: no huge triangles to clip
@@ -176,7 +176,10 @@ func block_soup() (s) {
         }
         s.uv = append(s.uv, 0.0)
         s.uv = append(s.uv, 0.0)
-        if i % 3 == 0 { s.tex = append(s.tex, -1) }
+        if i % 3 == 0 {
+            s.tex = append(s.tex, -1)
+            s.alpha = append(s.alpha, 0.0)
+        }
         i = i + 1
     }
     s.lo = []float{-0.5, 0.0, -0.5}
@@ -211,7 +214,17 @@ func lib_get(lib, dir, name) (out, id) {
     out.slot[name] = id
 }
 
-func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz) (seen) {
+func has_blend(s) (yes) {
+    yes = false
+    i := 0
+    while i < len(s.alpha) && !yes {
+        yes = s.alpha[i] > 0.0
+        i = i + 1
+    }
+}
+
+// blended triangles are drawn in a second pass, over everything opaque
+func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz, blended) (seen) {
     seen = false
     ox := in.x - v.pos[0]
     oy := in.h - v.pos[1]
@@ -228,6 +241,10 @@ func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz) (seen) {
     n := len(s.tex)
     t := 0
     while t < n {
+        if (s.alpha[t] > 0.0) != blended {
+            t = t + 1
+            continue
+        }
         near := false
         k := 0
         while k < 3 {
@@ -271,9 +288,9 @@ func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz) (seen) {
         shade := 0.45 + 0.6*fmax(lit, 0.0)
         ti := s.tex[t]
         if ti >= 0 {
-            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, s.images[ti], true, 0, true)
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, s.images[ti], true, 0, true, s.alpha[t])
         } else {
-            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, none, false, 0, true)
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, none, false, 0, true, s.alpha[t])
         }
         t = t + 1
     }
@@ -458,7 +475,35 @@ func render_cli(a) {
     while i < len(insts) {
         in := insts[i]
         lib.used[in.model] = lib.used[in.model] + 1
-        if draw_inst(px, zb, view, lib.soups[in.model], in, lib.radius[in.model], p, uv, col, sx, sy, sz) { lib.drawn[in.model] = lib.drawn[in.model] + 1 }
+        // a model made only of blended triangles still counts as in view
+        if draw_inst(px, zb, view, lib.soups[in.model], in, lib.radius[in.model], p, uv, col, sx, sy, sz, false) { lib.drawn[in.model] = lib.drawn[in.model] + 1 }
+        i = i + 1
+    }
+    // blended parts, the farthest instance first
+    clear := make([]int, 0)
+    depth := make([]float, 0)
+    i = 0
+    while i < len(insts) {
+        in := insts[i]
+        if has_blend(lib.soups[in.model]) {
+            z := -dot3(view.d, in.x - view.pos[0], in.h - view.pos[1], in.y - view.pos[2])
+            k := len(clear)
+            clear = append(clear, i)
+            depth = append(depth, z)
+            while k > 0 && depth[k-1] < z {
+                clear[k] = clear[k-1]
+                depth[k] = depth[k-1]
+                k = k - 1
+            }
+            clear[k] = i
+            depth[k] = z
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < len(clear) {
+        in := insts[clear[i]]
+        draw_inst(px, zb, view, lib.soups[in.model], in, lib.radius[in.model], p, uv, col, sx, sy, sz, true)
         i = i + 1
     }
     if write_png(out, shrink(px, view.w, view.h, ss)) < 0 { usage_fail("cannot write " + out) }

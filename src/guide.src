@@ -13,7 +13,7 @@ func guide() {
     println("  each cell as if drawn n pixels wide (does the detail read from far?); textures[] lists sizes")
     println("  CPU stills, no GPU: one row per model, one column per view, same scale for all rows")
     println("  (before/after: pass both files); --fit frames each model alone. See-through ground at y=0 (grid step in grid_m). Flat sun shading, base")
-    println("  colour, vertex colours, baseline JPEG and 8-bit PNG textures. No PBR, shadows or alpha.")
+    println("  colour, vertex colours, baseline JPEG and 8-bit PNG textures. No PBR or shadows. glTF alpha (BLEND, MASK) is drawn.")
     println("")
     println("diavolo render <scene.json> [-o out.png] [--models dir] [--size WxH] [--t s] [--ss 1..4]")
     println("               [--camera x,y,h,look_x,look_y,look_h,fov]")

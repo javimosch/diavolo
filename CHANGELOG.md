@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.1
+
+- `render` and `shot` draw glTF alpha: `BLEND` parts are see-through and `MASK` parts are cut out. Before, both were solid.
+
 ## 0.2.0
 
 - `render`: a whole scene layout from one camera at screen size, with instances and triangles per model.

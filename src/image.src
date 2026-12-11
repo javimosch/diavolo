@@ -3,6 +3,7 @@ type Img struct {
     w int
     h int
     px []int
+    a []int
 }
 
 func be16(b, at) (v) {
@@ -14,7 +15,7 @@ func be32(b, at) (v) {
 }
 
 func no_img() (m) {
-    m = Img{w: 0, h: 0, px: make([]int, 0)}
+    m = Img{w: 0, h: 0, px: make([]int, 0), a: make([]int, 0)}
 }
 
 // w == 0 means unsupported or damaged
@@ -46,7 +47,7 @@ func paeth(a, b, c) (v) {
     }
 }
 
-// 8-bit, non-interlaced: gray, rgb, palette, with or without alpha (ignored)
+// 8-bit, non-interlaced: gray, rgb, palette, with or without alpha
 func decode_png(b) (m) {
     m = no_img()
     at := 8
@@ -60,6 +61,7 @@ func decode_png(b) (m) {
     buf := alloc(len(b))
     got := 0
     pal := bytes("")
+    trns := bytes("")
     while at + 12 <= len(b) {
         n := be32(b, at)
         if n < 0 || n > len(b) - at - 12 { return m }
@@ -72,6 +74,7 @@ func decode_png(b) (m) {
             lace = byte_at(b, at+20)
         }
         if tag == "PLTE" { pal = bytes_sub(b, at+8, at+8+n) }
+        if tag == "tRNS" { trns = bytes_sub(b, at+8, at+8+n) }
         if tag == "IDAT" {
             i := 0
             while i < n {
@@ -95,6 +98,8 @@ func decode_png(b) (m) {
     cur := make([]int, stride)
     prev := make([]int, stride)
     px := make([]int, w * h)
+    al := make([]int, w * h)
+    clear := false
     y := 0
     while y < h {
         f := byte_at(raw, y * (stride + 1))
@@ -124,13 +129,18 @@ func decode_png(b) (m) {
                 g = cur[x*ch+1]
                 bl = cur[x*ch+2]
             }
+            op := 255
+            if kind == 4 || kind == 6 { op = cur[x*ch+ch-1] }
             if kind == 3 {
+                if r < len(trns) { op = byte_at(trns, r) }
                 i := r * 3
                 r = byte_at(pal, i)
                 g = byte_at(pal, i+1)
                 bl = byte_at(pal, i+2)
             }
             px[y*w+x] = r*65536 + g*256 + bl
+            al[y*w+x] = op
+            if op < 255 { clear = true }
             x = x + 1
         }
         x = 0
@@ -140,7 +150,8 @@ func decode_png(b) (m) {
         }
         y = y + 1
     }
-    m = Img{w: w, h: h, px: px}
+    if !clear { al = make([]int, 0) }
+    m = Img{w: w, h: h, px: px, a: al}
 }
 
 func put32(p, at, v) {

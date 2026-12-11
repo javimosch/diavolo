@@ -46,7 +46,9 @@ drawn n pixels wide) and `--no-labels`.
 glTF 2.0 `.glb` and `.gltf` (external or embedded buffers), triangle lists,
 float positions, vertex colours, baseline JPEG and 8-bit PNG textures.
 
-Not supported: PBR, shadows, transparency, animation (skinned meshes are shown in
+glTF alpha (`BLEND`, `MASK`) is drawn by `render` and `shot`.
+
+Not supported: PBR, shadows, animation (skinned meshes are shown in
 bind pose), sparse accessors, quantized meshes, progressive JPEG and WebP
 textures. Draco and meshopt files can be checked from their declared boxes but
 not drawn. What cannot be read correctly is refused or listed in `notes`.

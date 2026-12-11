@@ -61,6 +61,16 @@ def model(parts, textured=True):
     return g, bytes(blob)
 
 
+def pane(mode):
+    """a good house with a red, see-through (or cut-out) cube around the camera side"""
+    g, blob = model([("walls", (4, 3, 4), (0, 0, 0)), ("glass", (6, 4, 6), (0, 0, 0))], False)
+    g["materials"] = [{"pbrMetallicRoughness": {"baseColorFactor": [0, 0, 1, 1]}},
+                      {"alphaMode": mode, "pbrMetallicRoughness": {"baseColorFactor": [1, 0, 0, 0.3]}}]
+    for i, m in enumerate(g["meshes"]):
+        m["primitives"][0]["material"] = i
+    return g, blob
+
+
 def glb(g, blob):
     js = json.dumps(g).encode()
     js += b" " * (-len(js) % 4)
@@ -85,6 +95,8 @@ def main(out):
     for name, (g, blob), faults in CASES:
         open(os.path.join(out, name + ".glb"), "wb").write(glb(g, blob))
         manifest.append({"file": name + ".glb", "faults": faults, "args": EXPECT})
+    for mode in ("OPAQUE", "BLEND", "MASK"):
+        open(os.path.join(out, "pane_%s.glb" % mode.lower()), "wb").write(glb(*pane(mode)))
     g, blob = house()
     open(os.path.join(out, "separate.bin"), "wb").write(blob)
     g["buffers"][0]["uri"] = "separate.bin"

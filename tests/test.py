@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """test.py <diavolo binary>: known faults are found, every model renders, bad input is refused."""
-import json, os, subprocess, sys, tempfile
+import json, os, struct, subprocess, sys, tempfile, zlib
 
 exe = os.path.abspath(sys.argv[1])
 here = os.path.dirname(os.path.abspath(__file__))
@@ -43,6 +43,27 @@ with tempfile.TemporaryDirectory() as d:
     expect("shot flat px", p.returncode == 0 and json.loads(p.stdout)["textures"] == [["4x4"]], p.stdout)
     p = run("shot", "--help")
     expect("help", p.returncode == 0 and "diavolo shot" in p.stdout, p.stdout)
+
+    # alpha: the blue box shows through BLEND and a MASK under the cutoff, not through OPAQUE
+    def centre(name):
+        out = os.path.join(d, name + ".png")
+        run("shot", os.path.join(d, name + ".glb"), "-o", out, "--size", "96", "--views", "front", "--flat", "--no-labels")
+        b = open(out, "rb").read()
+        data, at = b"", 8
+        while at < len(b):
+            n = struct.unpack(">I", b[at:at+4])[0]
+            if b[at+4:at+8] == b"IDAT":
+                data += b[at+8:at+8+n]
+            at += 12 + n
+        w = struct.unpack(">I", b[16:20])[0]
+        raw = zlib.decompress(data)
+        i = 55 * (w * 3 + 1) + 1 + 48 * 3
+        return tuple(raw[i:i+3])
+
+    red, mixed, cut = centre("pane_opaque"), centre("pane_blend"), centre("pane_mask")
+    expect("alpha opaque", red[0] > 200 and red[2] < 40, str(red))
+    expect("alpha blend", mixed[0] > 30 and mixed[2] > 100, str(mixed))
+    expect("alpha mask", cut[0] < 40 and cut[2] > 200, str(cut))
 
     # render: a model and an unmodelled object seen from above, then diff
     layout = os.path.join(d, "r.json")

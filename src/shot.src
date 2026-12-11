@@ -52,7 +52,7 @@ func camera(view, center, radius, size) (cam) {
 
 // one triangle: screen x,y and depth z per corner, then attributes
 // kind 0 model, 1 ground grid (uv carries world x,z)
-func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp) {
+func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp, alpha) {
     area := (sx[1]-sx[0])*(sy[2]-sy[0]) - (sy[1]-sy[0])*(sx[2]-sx[0])
     if area < 0.000001 && area > -0.000001 { return }
     x0 := int(floor(fmin(sx[0], fmin(sx[1], sx[2]))))
@@ -89,13 +89,12 @@ func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                 }
                 at := y*w + x
                 if key > zb[at] {
-                    under := kind == 1 && zb[at] > -999999999999.0
-                    if !under { zb[at] = key }
                     r := w0*col[0] + w1*col[3] + w2*col[6]
                     g := w0*col[1] + w1*col[4] + w2*col[7]
                     bl := w0*col[2] + w1*col[5] + w2*col[8]
                     tu := w0*uv[0] + w1*uv[2] + w2*uv[4]
                     tv := w0*uv[1] + w1*uv[3] + w2*uv[5]
+                    opacity := 1.0
                     if textured {
                         ix := int((tu - floor(tu)) * float(im.w))
                         iy := int((tv - floor(tv)) * float(im.h))
@@ -105,7 +104,15 @@ func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                         r = r * float(t / 65536) / 255.0
                         g = g * float((t / 256) % 256) / 255.0
                         bl = bl * float(t % 256) / 255.0
+                        if alpha != 0.0 && len(im.a) > 0 { opacity = float(im.a[iy*im.w+ix]) / 255.0 }
                     }
+                    // cut-out texels leave no trace; blended ones do not hide what is behind
+                    if alpha < 0.0 && opacity < -alpha {
+                        x = x + 1
+                        continue
+                    }
+                    under := kind == 1 && zb[at] > -999999999999.0
+                    if !under && alpha <= 0.0 { zb[at] = key }
                     light := shade
                     // one metre grid lines
                     if kind == 1 && (tu - floor(tu) < 0.03 || tv - floor(tv) < 0.03) { light = shade * 0.8 }
@@ -116,6 +123,12 @@ func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp)
                         cr = (cr + px[at]/65536) / 2
                         cg = (cg + (px[at]/256)%256) / 2
                         cb = (cb + px[at]%256) / 2
+                    }
+                    if alpha > 0.0 {
+                        o := alpha * opacity
+                        cr = int(float(cr)*o + float(px[at]/65536)*(1.0-o))
+                        cg = int(float(cg)*o + float((px[at]/256)%256)*(1.0-o))
+                        cb = int(float(cb)*o + float(px[at]%256)*(1.0-o))
                     }
                     px[at] = cr*65536 + cg*256 + cb
                 }
@@ -170,8 +183,14 @@ func render(s, view, center, radius, size, flat) (px) {
     p := make([]float, 9)
     uv := make([]float, 6)
     col := make([]float, 9)
+    pass := 0
+    while pass < 2 {
     t := 0
     while t < n {
+        if (s.alpha[t] > 0.0) != (pass == 1) {
+            t = t + 1
+            continue
+        }
         k := 0
         while k < 9 {
             p[k] = s.pos[t*9+k]
@@ -210,28 +229,32 @@ func render(s, view, center, radius, size, flat) (px) {
         if flat { shade = 1.0 }
         project(cam, p, size, sx, sy, sz)
         if s.tex[t] >= 0 {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp)
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp, s.alpha[t])
         } else {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp)
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp, s.alpha[t])
         }
         t = t + 1
     }
-    // ground at y = 0
-    g := radius * 1.3
-    ax := center[0] - g
-    bx := center[0] + g
-    az := center[2] - g
-    bz := center[2] + g
-    gc := []float{0.55, 0.56, 0.5, 0.55, 0.56, 0.5, 0.55, 0.56, 0.5}
-    t = 0
-    while t < 2 {
-        q := []float{ax, 0.0, az, bx, 0.0, az, bx, 0.0, bz}
-        if t == 1 { q = []float{ax, 0.0, az, bx, 0.0, bz, ax, 0.0, bz} }
-        step := grid_step(radius)
-        quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
-        project(cam, q, size, sx, sy, sz)
-        raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp)
-        t = t + 1
+    if pass == 0 {
+        // ground at y = 0
+        g := radius * 1.3
+        ax := center[0] - g
+        bx := center[0] + g
+        az := center[2] - g
+        bz := center[2] + g
+        gc := []float{0.55, 0.56, 0.5, 0.55, 0.56, 0.5, 0.55, 0.56, 0.5}
+        t = 0
+        while t < 2 {
+            q := []float{ax, 0.0, az, bx, 0.0, az, bx, 0.0, bz}
+            if t == 1 { q = []float{ax, 0.0, az, bx, 0.0, bz, ax, 0.0, bz} }
+            step := grid_step(radius)
+            quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
+            project(cam, q, size, sx, sy, sz)
+            raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp, 0.0)
+            t = t + 1
+        }
+    }
+    pass = pass + 1
     }
     // seen edge-on the ground is a line
     if view == "side" || view == "front" {
