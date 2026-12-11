@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.2
+
+- Opaque PNG textures no longer take memory for an alpha table (a regression in 0.2.1).
+
 ## 0.2.1
 
 - `render` and `shot` draw glTF alpha: `BLEND` parts are see-through and `MASK` parts are cut out. Before, both were solid.

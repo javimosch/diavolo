@@ -98,8 +98,8 @@ func decode_png(b) (m) {
     cur := make([]int, stride)
     prev := make([]int, stride)
     px := make([]int, w * h)
-    al := make([]int, w * h)
-    clear := false
+    // alpha is kept only from the first see-through texel on: most textures have none
+    al := make([]int, 0)
     y := 0
     while y < h {
         f := byte_at(raw, y * (stride + 1))
@@ -139,8 +139,15 @@ func decode_png(b) (m) {
                 bl = byte_at(pal, i+2)
             }
             px[y*w+x] = r*65536 + g*256 + bl
-            al[y*w+x] = op
-            if op < 255 { clear = true }
+            if op < 255 && len(al) == 0 {
+                al = make([]int, w * h)
+                k := 0
+                while k < w * h {
+                    al[k] = 255
+                    k = k + 1
+                }
+            }
+            if len(al) > 0 { al[y*w+x] = op }
             x = x + 1
         }
         x = 0
@@ -150,7 +157,6 @@ func decode_png(b) (m) {
         }
         y = y + 1
     }
-    if !clear { al = make([]int, 0) }
     m = Img{w: w, h: h, px: px, a: al}
 }
 
