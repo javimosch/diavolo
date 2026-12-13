@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.0
+
+- `check --against original.glb`: what an edit or export changed (parts, triangles, size, place, images).
+- README: speed and size compared with Blender and Angelo, with the scripts in `bench/`.
+
 ## 0.2.2
 
 - Opaque PNG textures no longer take memory for an alpha table (a regression in 0.2.1).

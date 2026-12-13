@@ -15,6 +15,7 @@ type Want struct {
     depth float
     parts []string
     tris int
+    against string
 }
 
 func u32(b, at) (v) {
@@ -138,6 +139,90 @@ func off(got, want, tol) (yes) {
     yes = got > want * (1.0 + tol) || got < want * (1.0 - tol)
 }
 
+// parts that share a name are one part
+func by_name(parts) (out) {
+    out = make([]Part, 0, len(parts))
+    at := make(map[string]int)
+    i := 0
+    while i < len(parts) {
+        p := parts[i]
+        i = i + 1
+        if !has(at, p.name) {
+            at[p.name] = len(out)
+            out = append(out, Part{name: p.name, tris: p.tris, lo: []float{p.lo[0], p.lo[1], p.lo[2]}, hi: []float{p.hi[0], p.hi[1], p.hi[2]}})
+            continue
+        }
+        k := at[p.name]
+        q := out[k]
+        q.tris = q.tris + p.tris
+        q = grow(q, p.lo[0], p.lo[1], p.lo[2])
+        q = grow(q, p.hi[0], p.hi[1], p.hi[2])
+        out[k] = q
+    }
+}
+
+// the largest difference in size, and in the place of the centre, of two boxes
+func box_change(lo0, hi0, lo1, hi1) (grew, shifted) {
+    grew = 0.0
+    shifted = 0.0
+    r := 0
+    while r < 3 {
+        grew = fmax(grew, abs((hi1[r] - lo1[r]) - (hi0[r] - lo0[r])))
+        shifted = fmax(shifted, abs((hi1[r] + lo1[r]) - (hi0[r] + lo0[r])) / 2.0)
+        r = r + 1
+    }
+}
+
+func dims(lo, hi) (s) {
+    s = num(hi[0]-lo[0]) + " x " + num(hi[1]-lo[1]) + " x " + num(hi[2]-lo[2]) + " m"
+}
+
+// what differs from the reference model
+func compare(list, old, new) (issues) {
+    issues = list
+    tol := fmax(0.005 * fmax(old.hi[0]-old.lo[0], fmax(old.hi[1]-old.lo[1], old.hi[2]-old.lo[2])), 0.00001)
+    was := by_name(old.parts)
+    now := by_name(new.parts)
+    index := make(map[string]int)
+    i := 0
+    while i < len(now) {
+        index[now[i].name] = i
+        i = i + 1
+    }
+    kept := make(map[string]int)
+    before := 0
+    after := 0
+    i = 0
+    while i < len(was) {
+        a := was[i]
+        i = i + 1
+        before = before + a.tris
+        if !has(index, a.name) {
+            issues = issue(issues, "missing_part", a.name)
+            continue
+        }
+        kept[a.name] = 1
+        b := now[index[a.name]]
+        grew, shifted := box_change(a.lo, a.hi, b.lo, b.hi)
+        what := make([]string, 0)
+        if a.tris != b.tris { what = append(what, str(a.tris) + " to " + str(b.tris) + " triangles") }
+        if grew > tol { what = append(what, "size " + dims(a.lo, a.hi) + " to " + dims(b.lo, b.hi)) }
+        if shifted > tol { what = append(what, "moved " + num(shifted) + " m") }
+        if len(what) > 0 { issues = issue(issues, "part_changed", a.name + ": " + join(what, ", ")) }
+    }
+    i = 0
+    while i < len(now) {
+        after = after + now[i].tris
+        if !has(kept, now[i].name) { issues = issue(issues, "added_part", now[i].name) }
+        i = i + 1
+    }
+    if before != after { issues = issue(issues, "tris", str(before) + " to " + str(after) + " triangles") }
+    whole, off_by := box_change(old.lo, old.hi, new.lo, new.hi)
+    if whole > tol { issues = issue(issues, "size", dims(old.lo, old.hi) + " to " + dims(new.lo, new.hi)) }
+    if off_by > tol { issues = issue(issues, "moved", "centre moved " + num(off_by) + " m") }
+    if new.image_count < old.image_count { issues = issue(issues, "textures", str(old.image_count) + " to " + str(new.image_count) + " images") }
+}
+
 // returns the report and the exit code: 0 clean, 2 problems, 1 unreadable
 func check(path, want) (report, code) {
     s := load_soup(path, false)
@@ -159,11 +244,22 @@ func check(path, want) (report, code) {
     }
     textured := s.image_count > 0
     issues := make([]string, 0)
-    if lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
-    if lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
+    // against a reference only the differences count, not the file's own state
+    alone := want.against == ""
+    if !alone {
+        ref := load_soup(want.against, false)
+        if ref.err != "" {
+            report = "{\"file\":" + json(want.against) + ",\"error\":" + json(ref.err) + "}"
+            code = 1
+            return report, code
+        }
+        issues = compare(issues, ref, s)
+    }
+    if alone && lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
+    if alone && lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
     loose := detached(parts)
-    if len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
-    if !textured { issues = issue(issues, "no_texture", "no image in the file") }
+    if alone && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
+    if alone && !textured { issues = issue(issues, "no_texture", "no image in the file") }
     if want.height > 0.0 && off(hi[1], want.height, 0.15) { issues = issue(issues, "height", num(hi[1]) + " m, expected " + num(want.height)) }
     if want.width > 0.0 {
         w := hi[0] - lo[0]
@@ -195,7 +291,7 @@ func usage_fail(msg) {
 }
 
 func check_cli(a) {
-    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0}
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: ""}
     i := 3
     while i < len(a) {
         if i + 1 >= len(a) { usage_fail("option " + a[i] + " needs a value") }
@@ -217,6 +313,10 @@ func check_cli(a) {
         }
         if a[i] == "--tris" {
             want.tris = parse_int(a[i+1])
+            known = true
+        }
+        if a[i] == "--against" {
+            want.against = a[i+1]
             known = true
         }
         if !known { usage_fail("unknown option " + a[i]) }

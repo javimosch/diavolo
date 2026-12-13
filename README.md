@@ -9,6 +9,7 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
 [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (CC0).
 
     diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n]
+    diavolo check new.glb --against original.glb
     diavolo shot model.glb [more.glb] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]
     diavolo render layout.json [-o out.png] [--models dir] [--size WxH]
     diavolo diff before.png after.png [-o changes.png]
@@ -24,6 +25,12 @@ Size, lowest point, triangle count, textures, part names, and problems:
 expect `height`, `footprint`, `missing_part`, `tris`. Units are metres, y is up.
 The ground checks assume the origin is at the base of the model.
 Parts count as connected when their boxes touch; triangles are not intersected.
+
+`check new.glb --against original.glb` answers what an edit or export changed:
+`missing_part`, `added_part`, `part_changed` (triangles, size or place of a named
+part), `tris`, `size`, `moved`, `textures` (fewer images). Exit 0 means none of
+these. It compares geometry, part names and the image count, not materials or
+texture pixels, and the file's own problems (`floating` and so on) are left out.
 
 ## shot
 
@@ -52,6 +59,35 @@ Not supported: PBR, shadows, animation (skinned meshes are shown in
 bind pose), sparse accessors, quantized meshes, progressive JPEG and WebP
 textures. Draco and meshopt files can be checked from their declared boxes but
 not drawn. What cannot be read correctly is refused or listed in `notes`.
+
+## Compared with Blender and Angelo
+
+The same ten model faults and four sample models, checked by diavolo 0.2.2, by
+Blender 5.3.0 running [our script](bench/blender_check.py), and by the
+[Angelo](https://github.com/call-me-sensei-app/angelo) 2.3.0 binary (a Blender
+fork) running that same script. Measured 2026-12-13 in a container with 6 cores
+and 8 GB; median of three runs.
+
+| | diavolo | Blender + script | Angelo + script |
+|---|---|---|---|
+| Fault cases right | 10/10 | 10/10 | 10/10 |
+| Median check time | 1 ms | 424 ms | 439 ms |
+| Peak memory | 11 MB | 297 MB | 308 MB |
+| Download | 1.4 MB | 407 MB | 543 MB |
+| Installed | 2 MB | 1.25 GB | 1.85 GB |
+
+On the four sample models diavolo took 1 to 19 ms and the others 410 to 464 ms.
+
+Read it with these limits:
+
+- The Angelo column does **not** test Angelo's own checks (skeleton fit, UV
+  inspection, engine export read-back and more), which diavolo does not have.
+- We wrote the fault cases to match what `diavolo check` looks for.
+- Most of the other tools' time is Blender starting; a Blender that is already
+  running does not pay it again.
+
+To rerun: make the cases with `blender -b --factory-startup -P
+bench/make_fixtures.py -- fx`, then see [bench/run.py](bench/run.py).
 
 ## Install
 

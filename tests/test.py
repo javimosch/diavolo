@@ -28,6 +28,16 @@ with tempfile.TemporaryDirectory() as d:
         out = os.path.join(d, "o.png")
         p = run("shot", path, "-o", out, "--size", "96")
         expect("shot " + c["file"], p.returncode == 0 and open(out, "rb").read(4) == b"\x89PNG", p.stdout)
+    good = os.path.join(d, "good.glb")
+    for name, codes in (("good.glb", []), ("separate.gltf", []), ("part_missing.glb", ["added_part", "missing_part"]),
+                        ("floating.glb", ["moved", "part_changed"]), ("too_big.glb", ["moved", "part_changed", "size"]),
+                        ("untextured.glb", ["textures"])):
+        p = run("check", os.path.join(d, name), "--against", good)
+        r = json.loads(p.stdout)
+        got = sorted(set(i["code"] for i in r.get("issues", [])))
+        expect("against " + name, "error" not in r and got == codes and p.returncode == (2 if codes else 0), p.stdout)
+    p = run("check", good, "--against", os.path.join(d, "absent.glb"))
+    expect("against absent", p.returncode == 1 and "error" in p.stdout, p.stdout)
     junk = os.path.join(d, "junk.glb")
     open(junk, "wb").write(b"not a model at all")
     for args in (["check", junk], ["shot", junk], ["check", os.path.join(d, "absent.glb")], ["check", junk, "--nope", "1"], ["nonsense"]):
