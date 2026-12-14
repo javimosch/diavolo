@@ -51,14 +51,15 @@ drawn n pixels wide) and `--no-labels`.
 ## What it reads
 
 glTF 2.0 `.glb` and `.gltf` (external or embedded buffers), triangle lists,
-float positions, vertex colours, baseline JPEG and 8-bit PNG textures.
+vertex colours, baseline JPEG and 8-bit PNG textures. Meshopt-compressed and quantized geometry
+(`EXT_meshopt_compression`, `KHR_mesh_quantization`) and `KHR_texture_transform` are read.
 
 glTF alpha (`BLEND`, `MASK`) is drawn by `render` and `shot`.
 
 Not supported: PBR, shadows, animation (skinned meshes are shown in
-bind pose), sparse accessors, quantized meshes, progressive JPEG and WebP
-textures. Draco and meshopt files can be checked from their declared boxes but
-not drawn. What cannot be read correctly is refused or listed in `notes`.
+bind pose), sparse accessors, quantized skinned meshes, progressive JPEG, WebP
+and KTX2 textures (the mesh is drawn untextured, with a note). Draco files can be
+checked from their declared boxes but not drawn. What cannot be read correctly is refused or listed in `notes`.
 
 ## Compared with Blender and Angelo
 

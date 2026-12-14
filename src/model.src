@@ -10,7 +10,11 @@ type Gl struct {
     textures []string
     bufs []bytes
     slots []int
+    // Draco: only the declared boxes can be read
     compressed bool
+    // per bufferView, the meshopt stream unpacked: index into bufs, -1 as stored, -2 unreadable
+    unpacked []int
+    filtered []int
 }
 type Part struct {
     name string
@@ -34,6 +38,7 @@ type Soup struct {
     hi []float
     notes []string
     err string
+    quantized bool
 }
 type Named struct { name string }
 type Acc struct {
@@ -44,6 +49,10 @@ type Acc struct {
     width int
     size int
     buffer int
+    // integers to be read as 0..1 or -1..1
+    norm bool
+    // meshopt exponential filter: each value is a 24-bit number times a power of two
+    exp bool
     err string
 }
 
@@ -137,7 +146,7 @@ type Uri struct { uri string }
 
 // where an accessor's bytes are, checked against its view and buffer
 func accessor(g, i) (a) {
-    a = Acc{offset: 0, stride: 0, count: 0, kind: 0, width: 0, size: 0, buffer: 0, err: ""}
+    a = Acc{offset: 0, stride: 0, count: 0, kind: 0, width: 0, size: 0, buffer: 0, norm: false, exp: false, err: ""}
     if i < 0 || i >= len(g.accessors) {
         a.err = "accessor index out of range"
         return a
@@ -154,8 +163,9 @@ func accessor(g, i) (a) {
     if t == "\"VEC2\"" { a.width = 2 }
     if t == "\"VEC3\"" { a.width = 3 }
     if t == "\"VEC4\"" { a.width = 4 }
-    if a.kind == 5121 { a.size = 1 }
-    if a.kind == 5123 { a.size = 2 }
+    if a.kind == 5120 || a.kind == 5121 { a.size = 1 }
+    if a.kind == 5122 || a.kind == 5123 { a.size = 2 }
+    a.norm = field(o, ".normalized") == "true"
     if a.kind == 5125 || a.kind == 5126 { a.size = 4 }
     vi := geti(o, ".bufferView", -1)
     if a.width == 0 || a.size == 0 || a.count < 1 || a.count > 20000000 || vi < 0 || vi >= len(g.views) {
@@ -169,6 +179,19 @@ func accessor(g, i) (a) {
     a.stride = geti(v, ".byteStride", 0)
     if a.stride == 0 { a.stride = a.width * a.size }
     off := geti(o, ".byteOffset", 0)
+    u := g.unpacked[vi]
+    if u == -2 {
+        a.err = "a meshopt stream could not be unpacked"
+        return a
+    }
+    if u >= 0 {
+        x := field(v, ".extensions.EXT_meshopt_compression")
+        a.buffer = u
+        start = 0
+        length = len(g.bufs[u])
+        a.stride = geti(x, ".byteStride", 0)
+        a.exp = g.filtered[vi] == 1
+    }
     if a.buffer < 0 || a.buffer >= len(g.bufs) || start < 0 || length < 0 || off < 0 || a.stride < a.width * a.size || a.stride > 1024 {
         a.err = "bad buffer view for accessor " + str(i)
         return a
@@ -180,8 +203,19 @@ func accessor(g, i) (a) {
     a.offset = start + off
 }
 
-func read_comp(b, at, kind) (v) {
+func read_comp(b, at, kind, norm, exp) (v) {
     v = 0.0
+    if exp {
+        x := u32(b, at)
+        e := x >> 24
+        if e >= 128 { e = e - 256 }
+        n := x & 16777215
+        if n >= 8388608 { n = n - 16777216 }
+        v = float(n) * pow(2.0, float(e))
+        // overflowed values become ones the bounds check rejects
+        if !(v > -1000000000.0 && v < 1000000000.0) { v = 1000000000.0 }
+        return v
+    }
     if kind == 5126 {
         x := u32(b, at)
         e := (x >> 23) & 255
@@ -195,8 +229,26 @@ func read_comp(b, at, kind) (v) {
         // infinities and NaN become a value the bounds check rejects
         if e == 255 { v = 1000000000.0 }
     }
-    if kind == 5121 { v = float(byte_at(b, at)) / 255.0 }
-    if kind == 5123 { v = float(byte_at(b, at) + byte_at(b, at+1)*256) / 65535.0 }
+    if kind == 5120 || kind == 5121 {
+        n := byte_at(b, at)
+        top := 255.0
+        if kind == 5120 {
+            top = 127.0
+            if n >= 128 { n = n - 256 }
+        }
+        v = float(n)
+        if norm { v = fmax(v / top, -1.0) }
+    }
+    if kind == 5122 || kind == 5123 {
+        n := byte_at(b, at) + byte_at(b, at+1)*256
+        top := 65535.0
+        if kind == 5122 {
+            top = 32767.0
+            if n >= 32768 { n = n - 65536 }
+        }
+        v = float(n)
+        if norm { v = fmax(v / top, -1.0) }
+    }
 }
 
 // n floats per element; components the accessor lacks stay 1
@@ -208,7 +260,7 @@ func read_floats(g, a, n) (out) {
         k := 0
         while k < n {
             val := 1.0
-            if k < a.width { val = read_comp(data, a.offset + i*a.stride + k*a.size, a.kind) }
+            if k < a.width { val = read_comp(data, a.offset + i*a.stride + k*a.size, a.kind, a.norm, a.exp) }
             out[i*n+k] = val
             k = k + 1
         }
@@ -263,6 +315,33 @@ func declared_box(p, g, ai, m) (out) {
         out = grow(out, m[0]*x + m[1]*y + m[2]*z + m[3], m[4]*x + m[5]*y + m[6]*z + m[7], m[8]*x + m[9]*y + m[10]*z + m[11])
         c = c + 1
     }
+}
+
+// KHR_texture_transform of the base colour: offset, rotation, scale
+func uv_transform(g, mi) (t) {
+    t = []float{0.0, 0.0, 1.0, 0.0, 0.0, 1.0}
+    if mi < 0 || mi >= len(g.materials) { return t }
+    x := field(g.materials[mi], ".pbrMetallicRoughness.baseColorTexture.extensions.KHR_texture_transform")
+    if x == "" { return t }
+    o := floats(x, ".offset")
+    sc := floats(x, ".scale")
+    sx := 1.0
+    sy := 1.0
+    if len(sc) >= 2 {
+        sx = sc[0]
+        sy = sc[1]
+    }
+    r := 0.0
+    rt := field(x, ".rotation")
+    if rt != "" { r = parse_float(rt) }
+    if len(o) >= 2 {
+        t[0] = o[0]
+        t[1] = o[1]
+    }
+    t[2] = cos(r) * sx
+    t[3] = sin(r) * sy
+    t[4] = 0.0 - sin(r) * sx
+    t[5] = cos(r) * sy
 }
 
 func material_of(s, g, mi) (rgb, tx, al, err) {
@@ -332,8 +411,8 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         out.err = a.err
         return out, part
     }
-    if a.kind != 5126 || a.width != 3 {
-        out.err = "only float positions are supported (not quantized meshes)"
+    if a.width != 3 {
+        out.err = "positions are not three numbers each"
         return out, part
     }
     p3 := read_floats(g, a, 3)
@@ -382,6 +461,7 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         out.err = "more than 3 million triangles"
         return out, part
     }
+    tt := uv_transform(g, geti(pr, ".material", -1))
     t := 0
     while t + 3 <= len(idx) {
         k := 0
@@ -412,6 +492,9 @@ func add_primitive(s, g, pr, m, p) (out, part) {
                 tv = uv[i*2+1]
                 if !(tu > -100000.0 && tu < 100000.0) { tu = 0.0 }
                 if !(tv > -100000.0 && tv < 100000.0) { tv = 0.0 }
+                su := tu
+                tu = tt[0] + tt[2]*su + tt[3]*tv
+                tv = tt[1] + tt[4]*su + tt[5]*tv
             }
             out.uv = append(out.uv, tu)
             out.uv = append(out.uv, tv)
@@ -435,7 +518,8 @@ func add_primitive(s, g, pr, m, p) (out, part) {
 }
 
 // seen marks visited nodes: glTF requires a forest, so a repeat is a bad file
-func walk(s, g, i, parent, depth, seen) (out) {
+// under: the name of the nearest named ancestor, for mesh nodes without one
+func walk(s, g, i, parent, depth, seen, under) (out) {
     out = s
     if i < 0 || i >= len(g.nodes) {
         out.err = "node index out of range"
@@ -448,6 +532,8 @@ func walk(s, g, i, parent, depth, seen) (out) {
     seen[i] = 1
     o := g.nodes[i]
     n := parse(o, Node{})
+    called := n.name
+    if called == "" { called = under }
     m := mat_mul(parent, node_matrix(n))
     mi := geti(o, ".mesh", -1)
     if mi != -1 {
@@ -457,10 +543,14 @@ func walk(s, g, i, parent, depth, seen) (out) {
         }
         at := m
         if field(o, ".skin") != "" {
+            if out.quantized {
+                out.err = "quantized skinned meshes are not supported"
+                return out
+            }
             at = node_matrix(Node{})
-            out.notes = append(out.notes, "skinned mesh '" + n.name + "' is measured and drawn in its bind pose")
+            out.notes = append(out.notes, "skinned mesh '" + called + "' is measured and drawn in its bind pose")
         }
-        part := Part{name: n.name, tris: 0, lo: make([]float, 0), hi: make([]float, 0)}
+        part := Part{name: called, tris: 0, lo: make([]float, 0), hi: make([]float, 0)}
         prims := elements(field(g.meshes[mi], ".primitives"))
         k := 0
         while k < len(prims) && out.err == "" {
@@ -474,13 +564,13 @@ func walk(s, g, i, parent, depth, seen) (out) {
     kids := ints(o, ".children")
     c := 0
     while c < len(kids) && out.err == "" {
-        out = walk(out, g, kids[c], m, depth + 1, seen)
+        out = walk(out, g, kids[c], m, depth + 1, seen, called)
         c = c + 1
     }
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: ""}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false}
 }
 
 func bad(msg) (s) {
@@ -488,7 +578,49 @@ func bad(msg) (s) {
     s.err = msg
 }
 
-// draw decides whether textures are decoded and compressed geometry refused
+// every EXT_meshopt_compression view, unpacked into a buffer of its own
+func unpack_views(g) (out) {
+    out = g
+    total := 0
+    i := 0
+    while i < len(g.views) {
+        x := field(g.views[i], ".extensions.EXT_meshopt_compression")
+        at := -1
+        exp := 0
+        if x != "" {
+            at = -2
+            bi := geti(x, ".buffer", -1)
+            off := geti(x, ".byteOffset", 0)
+            n := geti(x, ".byteLength", 0)
+            stride := geti(x, ".byteStride", 0)
+            count := geti(x, ".count", 0)
+            mode := field(x, ".mode")
+            filter := field(x, ".filter")
+            if filter == "\"EXPONENTIAL\"" { exp = 1 }
+            // the other filters only apply to normals and animation, which are not read
+            plain := filter == "" || filter == "\"NONE\"" || exp == 1
+            if plain && bi >= 0 && bi < len(out.bufs) && off >= 0 && n > 0 && off + n <= len(out.bufs[bi]) && count > 0 && count <= 20000000 && stride >= 2 && stride <= 256 && total + count*stride <= 536870912 {
+                src := bytes_sub(out.bufs[bi], off, off + n)
+                raw := alloc(count * stride)
+                ok := false
+                if mode == "\"ATTRIBUTES\"" { ok = meshopt_vertices(src, count, stride, raw) }
+                if mode == "\"TRIANGLES\"" { ok = meshopt_triangles(src, count, stride, raw) }
+                if mode == "\"INDICES\"" { ok = meshopt_indices(src, count, stride, raw) }
+                if ok {
+                    total = total + count*stride
+                    at = len(out.bufs)
+                    out.bufs = append(out.bufs, ptr_bytes(raw, count * stride))
+                }
+                free(raw)
+            }
+        }
+        out.unpacked = append(out.unpacked, at)
+        out.filtered = append(out.filtered, exp)
+        i = i + 1
+    }
+}
+
+// draw decides whether textures are decoded and Draco geometry refused
 func load_soup(path, draw) (s) {
     b := read_file_bytes(path)
     if len(b) == 0 { return bad("cannot read the file") }
@@ -510,12 +642,12 @@ func load_soup(path, draw) (s) {
     js = trim(js)
     if !has_prefix(js, "{") || !json_valid(js) || field(js, ".asset") == "" { return bad("not a glTF 2.0 or glb file") }
     required := field(js, ".extensionsRequired")
-    if contains(required, "KHR_mesh_quantization") { return bad("quantized meshes are not supported") }
-    packed := contains(required, "KHR_draco_mesh_compression") || contains(required, "EXT_meshopt_compression")
-    if packed && draw { return bad("compressed geometry (Draco or meshopt) is not supported") }
-    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), compressed: packed}
+    packed := contains(required, "KHR_draco_mesh_compression")
+    if packed && draw { return bad("Draco compressed geometry is not supported (meshopt is)") }
+    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), compressed: packed, unpacked: make([]int, 0), filtered: make([]int, 0)}
     if len(g.nodes) > 100000 { return bad("more than 100000 nodes") }
     out := new_soup()
+    out.quantized = contains(required, "KHR_mesh_quantization")
     images := elements(field(js, ".images"))
     out.image_count = len(images)
     if !packed {
@@ -525,10 +657,14 @@ func load_soup(path, draw) (s) {
             uri := uri_of(buffers[i])
             data := bin
             if uri != "" { data = load_uri(path, uri) }
-            if len(data) == 0 { return bad("missing buffer " + str(i)) }
+            // a placeholder that only compressed views point at
+            fallback := field(buffers[i], ".extensions.EXT_meshopt_compression.fallback") == "true"
+            if len(data) == 0 && !fallback { return bad("missing buffer " + str(i)) }
             g.bufs = append(g.bufs, data)
             i = i + 1
         }
+        res := unpack_views(g)
+        g = res
     }
     k := 0
     while draw && k < len(images) {
@@ -542,7 +678,7 @@ func load_soup(path, draw) (s) {
                 bi := geti(g.views[vi], ".buffer", -1)
                 off := geti(g.views[vi], ".byteOffset", 0)
                 n := geti(g.views[vi], ".byteLength", 0)
-                if bi >= 0 && bi < len(g.bufs) && off >= 0 && n > 0 && off + n <= len(g.bufs[bi]) { data = bytes_sub(g.bufs[bi], off, off + n) }
+                if g.unpacked[vi] == -1 && bi >= 0 && bi < len(g.bufs) && off >= 0 && n > 0 && off + n <= len(g.bufs[bi]) { data = bytes_sub(g.bufs[bi], off, off + n) }
             }
         }
         im := decode_image(data)
@@ -568,7 +704,7 @@ func load_soup(path, draw) (s) {
     identity := node_matrix(Node{})
     i = 0
     while i < len(roots) && out.err == "" {
-        out = walk(out, g, roots[i], identity, 0, seen)
+        out = walk(out, g, roots[i], identity, 0, seen, "")
         i = i + 1
     }
     if out.err != "" { return bad(out.err) }

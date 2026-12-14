@@ -1,0 +1,253 @@
+// meshoptimizer streams (EXT_meshopt_compression), written from the format
+// description. Every read is bounds-checked: the input is untrusted.
+// a cursor is []int{next position, end, ran past the end}
+func cur_byte(b, c) (v) {
+    v = 0
+    if c[0] >= c[1] {
+        c[2] = 1
+    } else {
+        v = byte_at(b, c[0])
+        c[0] = c[0] + 1
+    }
+}
+
+// attribute streams, version 0: count elements of stride bytes, byte-wise deltas
+// in blocks, each group of 16 packed with 0, 2, 4 or 8 bits per value
+func meshopt_vertices(src, count, stride, out) (ok) {
+    ok = false
+    size := len(src)
+    tail := stride
+    if tail < 32 { tail = 32 }
+    if stride < 4 || stride > 256 || stride % 4 != 0 || size < 1 + tail { return ok }
+    if byte_at(src, 0) != 160 { return ok }
+    c := []int{1, size - tail, 0}
+    last := make([]int, stride)
+    k := 0
+    while k < stride {
+        last[k] = byte_at(src, size - stride + k)
+        k = k + 1
+    }
+    block := (8192 / stride) / 16 * 16
+    if block > 256 { block = 256 }
+    deltas := make([]int, 272)
+    done := 0
+    while done < count && c[2] == 0 {
+        n := count - done
+        if n > block { n = block }
+        groups := (n + 15) / 16
+        k = 0
+        while k < stride && c[2] == 0 {
+            header := c[0]
+            c[0] = c[0] + (groups + 3) / 4
+            if c[0] > c[1] { return ok }
+            g := 0
+            while g < groups {
+                mode := (byte_at(src, header + g/4) >> ((g % 4) * 2)) & 3
+                at := g * 16
+                if mode == 0 {
+                    i := 0
+                    while i < 16 {
+                        deltas[at+i] = 0
+                        i = i + 1
+                    }
+                } else {
+                    bits := 1 << mode
+                    mask := (1 << bits) - 1
+                    if mode == 3 {
+                        i := 0
+                        while i < 16 {
+                            deltas[at+i] = cur_byte(src, c)
+                            i = i + 1
+                        }
+                    } else {
+                        fixed := c[0]
+                        c[0] = c[0] + 2 * bits
+                        if c[0] > c[1] { return ok }
+                        per := 8 / bits
+                        i := 0
+                        while i < 16 {
+                            v := (byte_at(src, fixed + i/per) >> (8 - bits - (i % per) * bits)) & mask
+                            if v == mask { v = cur_byte(src, c) }
+                            deltas[at+i] = v
+                            i = i + 1
+                        }
+                    }
+                }
+                g = g + 1
+            }
+            p := last[k]
+            i := 0
+            while i < n {
+                d := deltas[i]
+                p = (p + ((d >> 1) ^ (0 - (d & 1)))) & 255
+                poke_u8(out, (done + i) * stride + k, p)
+                i = i + 1
+            }
+            last[k] = p
+            k = k + 1
+        }
+        done = done + n
+    }
+    ok = c[2] == 0 && c[0] == c[1]
+}
+
+func vbyte(b, c) (v) {
+    v = cur_byte(b, c)
+    if v < 128 { return v }
+    v = v & 127
+    shift := 7
+    i := 0
+    while i < 4 {
+        g := cur_byte(b, c)
+        v = v | ((g & 127) << shift)
+        shift = shift + 7
+        if g < 128 { return v }
+        i = i + 1
+    }
+}
+
+func free_index(b, c, last) (v) {
+    u := vbyte(b, c)
+    v = (last + ((u >> 1) ^ (0 - (u & 1)))) & 4294967295
+}
+
+func put_index(out, i, width, v) {
+    poke_u8(out, i*width, v & 255)
+    poke_u8(out, i*width+1, (v >> 8) & 255)
+    if width == 4 {
+        poke_u8(out, i*width+2, (v >> 16) & 255)
+        poke_u8(out, i*width+3, (v >> 24) & 255)
+    }
+}
+
+// f holds both caches: edge starts 0-15, edge ends 16-31, vertices 32-47, then
+// the edge and vertex write positions
+func push_edge(f, a, b) {
+    f[f[48]] = a
+    f[16+f[48]] = b
+    f[48] = (f[48] + 1) & 15
+}
+
+func push_vertex(f, v, keep) {
+    f[32+f[49]] = v
+    if keep { f[49] = (f[49] + 1) & 15 }
+}
+
+// triangle index streams: an edge and a vertex cache, one code byte per triangle
+func meshopt_triangles(src, count, width, out) (ok) {
+    ok = false
+    size := len(src)
+    if count % 3 != 0 || (width != 2 && width != 4) || size < 1 + count/3 + 16 { return ok }
+    head := byte_at(src, 0)
+    if head != 224 && head != 225 { return ok }
+    fecmax := 15
+    if head == 225 { fecmax = 13 }
+    code := 1
+    table := size - 16
+    c := []int{1 + count/3, table, 0}
+    f := make([]int, 50)
+    next := 0
+    last := 0
+    i := 0
+    while i < count && c[2] == 0 {
+        tri := byte_at(src, code)
+        code = code + 1
+        a := 0
+        b := 0
+        d := 0
+        if tri < 240 {
+            fe := tri >> 4
+            a = f[(f[48] - 1 - fe) & 15]
+            b = f[16 + ((f[48] - 1 - fe) & 15)]
+            fec := tri & 15
+            if fec < fecmax {
+                d = f[32 + ((f[49] - 1 - fec) & 15)]
+                if fec == 0 {
+                    d = next
+                    next = next + 1
+                }
+                push_vertex(f, d, fec == 0)
+            } else {
+                if fec != 15 {
+                    d = (last + (fec - (fec ^ 3))) & 4294967295
+                } else {
+                    d = free_index(src, c, last)
+                }
+                last = d
+                push_vertex(f, d, true)
+            }
+            push_edge(f, d, b)
+            push_edge(f, a, d)
+        } else {
+            fea := 0
+            aux := 0
+            if tri < 254 {
+                aux = byte_at(src, table + (tri & 15))
+            } else {
+                aux = cur_byte(src, c)
+                if tri == 255 { fea = 15 }
+                if aux == 0 { next = 0 }
+            }
+            feb := aux >> 4
+            fec := aux & 15
+            if fea == 0 {
+                a = next
+                next = next + 1
+            }
+            b = f[32 + ((f[49] - feb) & 15)]
+            if feb == 0 {
+                b = next
+                next = next + 1
+            }
+            d = f[32 + ((f[49] - fec) & 15)]
+            if fec == 0 {
+                d = next
+                next = next + 1
+            }
+            wide := tri >= 254
+            if fea == 15 {
+                a = free_index(src, c, last)
+                last = a
+            }
+            if wide && feb == 15 {
+                b = free_index(src, c, last)
+                last = b
+            }
+            if wide && fec == 15 {
+                d = free_index(src, c, last)
+                last = d
+            }
+            push_vertex(f, a, true)
+            push_vertex(f, b, feb == 0 || (wide && feb == 15))
+            push_vertex(f, d, fec == 0 || (wide && fec == 15))
+            push_edge(f, b, a)
+            push_edge(f, d, b)
+            push_edge(f, a, d)
+        }
+        put_index(out, i, width, a)
+        put_index(out, i+1, width, b)
+        put_index(out, i+2, width, d)
+        i = i + 3
+    }
+    ok = c[2] == 0 && c[0] == c[1]
+}
+
+// other index streams (lines, strips): deltas against two running values
+func meshopt_indices(src, count, width, out) (ok) {
+    ok = false
+    size := len(src)
+    if (width != 2 && width != 4) || size < 5 || byte_at(src, 0) != 209 { return ok }
+    c := []int{1, size - 4, 0}
+    last := make([]int, 2)
+    i := 0
+    while i < count && c[2] == 0 {
+        v := vbyte(src, c)
+        cur := v & 1
+        v = v >> 1
+        x := (last[cur] + ((v >> 1) ^ (0 - (v & 1)))) & 4294967295
+        last[cur] = x
+        put_index(out, i, width, x)
+        i = i + 1
+    }
+    ok = c[2] == 0 && c[0] == c[1]
+}

@@ -15,4 +15,4 @@ jobs:
           sudo apt-get install -y zlib1g-dev
       - run: ./build.sh
       - run: python3 tests/test.py ./diavolo
-      - run: python3 tests/fuzz.py ./diavolo 300
+      - run: python3 tests/fuzz.py ./diavolo 300 tests/data/angelo_meshopt.glb tests/data/gltfpack_cc.glb

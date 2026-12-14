@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Reads meshopt-compressed (`EXT_meshopt_compression`) and quantized (`KHR_mesh_quantization`) geometry, with
+  `KHR_texture_transform`. `check`, `shot` and `render` now work on such files.
+- A mesh node without a name takes its nearest named ancestor's (gltfpack puts meshes in such children).
+- Not yet: Draco geometry and WebP textures.
+
 ## 0.3.0
 
 - `check --against original.glb`: what an edit or export changed (parts, triangles, size, place, images).

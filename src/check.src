@@ -1,5 +1,5 @@
 // diavolo check: pre-render facts and problems of a model, as one JSON line.
-// Bounds are measured on the vertices; compressed files fall back to the
+// Bounds are measured on the vertices; Draco files fall back to the
 // boxes their accessors declare.
 type Node struct {
     name string
