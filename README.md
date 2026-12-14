@@ -82,15 +82,15 @@ drawn n pixels wide) and `--no-labels`.
 ## What it reads
 
 glTF 2.0 `.glb` and `.gltf` (external or embedded buffers), triangle lists,
-vertex colours; baseline JPEG, 8-bit PNG and WebP textures. Meshopt, Draco and
+vertex colours; PNG, JPEG and WebP textures. Meshopt, Draco and
 quantized geometry (`EXT_meshopt_compression`, `KHR_draco_mesh_compression`,
-`KHR_mesh_quantization`) and `KHR_texture_transform` are read. Draco and WebP
-go through libdraco and libwebp.
+`KHR_mesh_quantization`) and `KHR_texture_transform` are read. Draco and the textures go
+through libdraco, libpng, libjpeg-turbo and libwebp.
 
 glTF alpha (`BLEND`, `MASK`) is drawn by `render` and `shot`.
 
 Not supported: PBR, shadows, animation (skinned meshes are shown in bind pose),
-sparse accessors, quantized skinned meshes, progressive JPEG and KTX2 textures
+sparse accessors, quantized skinned meshes, CMYK JPEG and KTX2 textures
 (the mesh is drawn untextured, with a note). What cannot be read correctly is
 refused or listed in `notes`.
 
@@ -129,7 +129,7 @@ bench/make_fixtures.py -- fx`, then see [bench/run.py](bench/run.py).
 ## Install
 
 Static Linux x86-64 binary with the installer above or from the releases page, or build from source with
-[machin](https://github.com/javimosch/machin) 0.152.0 or later, a C++ compiler and the zlib, libwebp and libdraco
+[machin](https://github.com/javimosch/machin) 0.152.0 or later, a C++ compiler and the zlib, libpng, libjpeg, libwebp and libdraco
 development packages: `./build.sh`. Releases use libdraco 1.5.7, built by
 `tools/build-draco.sh`.
 

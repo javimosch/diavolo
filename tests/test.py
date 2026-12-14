@@ -110,5 +110,20 @@ with tempfile.TemporaryDirectory() as d:
     codes = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
     expect("merged export", codes == ["added_part", "missing_part"], p.stdout)
 
+# image formats: the same picture whichever way it is stored
+def pic(name):
+    return os.path.join(data, "img_" + name)
+
+
+with tempfile.TemporaryDirectory() as d:
+    for a, b in (("rgb.png", "palette.png"), ("rgb.png", "interlaced.png"), ("rgb.png", "deep.png"), ("base.jpg", "progressive.jpg")):
+        p = run("diff", pic(a), pic(b))
+        expect("same pixels " + b, p.returncode == 0, p.stdout)
+    p = run("shot", os.path.join(data, "jpeg.glb"), "-o", os.path.join(d, "j.png"), "--size", "64")
+    expect("shot jpeg", p.returncode == 0 and "not decoded" not in p.stdout and '"64x64"' in p.stdout, p.stdout)
+    for bad in ("cmyk.jpg", "cut.png", "huge.png"):
+        p = run("diff", pic(bad), pic(bad))
+        expect("refuse " + bad, p.returncode == 1 and "error" in p.stdout, str(p.returncode) + p.stdout)
+
 print("\n".join(fails) if fails else "all tests passed")
 sys.exit(1 if fails else 0)

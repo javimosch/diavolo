@@ -37,6 +37,8 @@ type Soup struct {
     notes []string
     err string
     quantized bool
+    // "WxH" of every image, decoded or not
+    sizes []string
 }
 type Named struct { name string }
 type Acc struct {
@@ -328,6 +330,14 @@ func draco_primitive(g, pr) (p3, uv, vc, idx, err) {
     free(src)
 }
 
+// the image behind a texture, -1 when there is none
+func texture_source(g, ti) (src) {
+    src = -1
+    if ti < 0 || ti >= len(g.textures) { return src }
+    src = geti(g.textures[ti], ".extensions.EXT_texture_webp.source", -1)
+    if src < 0 { src = geti(g.textures[ti], ".source", -1) }
+}
+
 // KHR_texture_transform of the base colour: offset, rotation, scale
 func uv_transform(g, mi) (t) {
     t = []float{0.0, 0.0, 1.0, 0.0, 0.0, 1.0}
@@ -394,8 +404,7 @@ func material_of(s, g, mi) (rgb, tx, al, err) {
     }
     ti := geti(o, ".pbrMetallicRoughness.baseColorTexture.index", -1)
     if ti >= 0 && ti < len(g.textures) {
-        src := geti(g.textures[ti], ".extensions.EXT_texture_webp.source", -1)
-        if src < 0 { src = geti(g.textures[ti], ".source", -1) }
+        src := texture_source(g, ti)
         if src >= 0 && src < len(g.slots) { tx = g.slots[src] }
     }
 }
@@ -604,7 +613,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0)}
 }
 
 func bad(msg) (s) {
@@ -696,6 +705,15 @@ func load_soup(path, draw) (s) {
     }
     res := unpack_views(g)
     g = res
+    // only base colour textures are drawn; the rest are measured, not decoded
+    used := make([]int, len(images))
+    m := 0
+    while m < len(g.materials) {
+        ti := geti(g.materials[m], ".pbrMetallicRoughness.baseColorTexture.index", -1)
+        si := texture_source(g, ti)
+        if si >= 0 && si < len(images) { used[si] = 1 }
+        m = m + 1
+    }
     k := 0
     while draw && k < len(images) {
         uri := uri_of(images[k])
@@ -711,9 +729,14 @@ func load_soup(path, draw) (s) {
                 if g.unpacked[vi] == -1 && bi >= 0 && bi < len(g.bufs) && off >= 0 && n > 0 && off + n <= len(g.bufs[bi]) { data = bytes_sub(g.bufs[bi], off, off + n) }
             }
         }
-        im := decode_image(data)
-        if im.w == 0 {
-            out.notes = append(out.notes, "image " + str(k) + " not decoded (baseline JPEG, 8-bit PNG and WebP only)")
+        iw, ih := image_size(data)
+        if iw > 0 { out.sizes = append(out.sizes, str(iw) + "x" + str(ih)) }
+        im := no_img()
+        if used[k] == 1 { im = decode_image(data) }
+        if used[k] == 0 && iw > 0 {
+            g.slots = append(g.slots, -1)
+        } else if im.w == 0 {
+            out.notes = append(out.notes, "image " + str(k) + " not decoded (PNG, JPEG and WebP only, up to 8192 pixels a side)")
             g.slots = append(g.slots, -1)
         } else {
             g.slots = append(g.slots, len(out.images))

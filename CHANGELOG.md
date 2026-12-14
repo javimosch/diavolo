@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.6.0
+
+- `shot` and `render` are faster: only base colour textures are decoded, and PNG, JPEG and WebP go through
+  libpng, libjpeg-turbo and libwebp.
+- Progressive JPEG, interlaced and 16-bit PNG are now read.
+- Building also needs libpng and libjpeg.
+
 ## 0.5.0
 
 - Reads Draco geometry (`KHR_draco_mesh_compression`, through libdraco 1.5.7) and WebP textures (libwebp).

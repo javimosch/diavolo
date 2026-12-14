@@ -12,7 +12,7 @@ jobs:
           curl -fsSLO $B/machin-v0.152.0-linux-amd64
           curl -fsSL $B/SHA256SUMS.txt | grep ' machin-v0.152.0-linux-amd64$' | sha256sum -c -
           sudo install -m755 machin-v0.152.0-linux-amd64 /usr/local/bin/machin
-          sudo apt-get install -y zlib1g-dev libwebp-dev
+          sudo apt-get install -y zlib1g-dev libpng-dev libjpeg-dev libwebp-dev
       - uses: actions/cache@v4
         with:
           path: ~/draco
@@ -20,4 +20,5 @@ jobs:
       - run: tools/build-draco.sh "$HOME/draco"
       - run: DRACO="$HOME/draco" ./build.sh
       - run: python3 tests/test.py ./diavolo
-      - run: python3 tests/fuzz.py ./diavolo 300 tests/data/angelo_meshopt.glb tests/data/gltfpack_cc.glb tests/data/angelo_draco.glb tests/data/angelo_apart.glb
+      - run: python3 tests/fuzz.py ./diavolo 300 tests/data/angelo_meshopt.glb tests/data/gltfpack_cc.glb tests/data/angelo_draco.glb tests/data/angelo_apart.glb tests/data/jpeg.glb
+      - run: python3 tests/fuzz.py ./diavolo 4000 tests/data/original.glb tests/data/jpeg.glb tests/data/angelo_apart.glb tests/data/angelo_draco.glb

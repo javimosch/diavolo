@@ -382,12 +382,7 @@ func shot_cli(a) {
     textures := make([]string, 0)
     i = 0
     while i < len(soups) {
-        sizes := make([]string, 0)
-        k := 0
-        while k < len(soups[i].images) {
-            sizes = append(sizes, str(soups[i].images[k].w) + "x" + str(soups[i].images[k].h))
-            k = k + 1
-        }
+        sizes := soups[i].sizes
         textures = append(textures, json(sizes))
         i = i + 1
     }

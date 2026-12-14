@@ -19,7 +19,7 @@ Commands:
 - `diavolo diff before.png after.png`: changed pixels
 - `diavolo scene layout.json`: layout checks (experimental)
 
-Limits: no PBR or shadows, no animation, no sparse accessors, no quantized skinned meshes, no progressive JPEG or KTX2.
+Limits: no PBR or shadows, no animation, no sparse accessors, no quantized skinned meshes, no CMYK JPEG or KTX2.
 
 ## Links
 

@@ -16,7 +16,7 @@ jobs:
           curl -fsSLO $B/machin-v0.152.0-linux-amd64
           curl -fsSL $B/SHA256SUMS.txt | grep ' machin-v0.152.0-linux-amd64$' | sha256sum -c -
           sudo install -m755 machin-v0.152.0-linux-amd64 /usr/local/bin/machin
-          sudo apt-get install -y zlib1g-dev libwebp-dev
+          sudo apt-get install -y zlib1g-dev libpng-dev libjpeg-dev libwebp-dev
       - uses: actions/cache@v4
         with:
           path: ~/draco
