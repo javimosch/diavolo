@@ -103,7 +103,7 @@ fork) running that same script. Measured 2026-12-13 in a container with 6 cores
 and 8 GB; median of three runs.
 
 Since then diavolo has gained Draco and WebP decoding, and its download has grown
-from 1.4 MB to about 3.9 MB; the table is what was measured with 0.2.2.
+from 1.4 MB to about 4.5 MB; the table is what was measured with 0.2.2.
 
 | | diavolo | Blender + script | Angelo + script |
 |---|---|---|---|
