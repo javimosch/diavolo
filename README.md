@@ -21,8 +21,8 @@ If the tool that made a model already checks what you care about, that may be
 enough. diavolo is for a check that reads the delivered file, whoever made it,
 in places where Blender is too heavy (CI, a small container, many files).
 
-diavolo has been tried on exports from Angelo 2.3.0 and gltfpack. It has not yet
-been tried on Sculta's.
+diavolo has been tried on exports from Angelo 2.3.0, gltfpack and (one small
+scene) Sculta 0.4.7.
 
 ## For agents
 

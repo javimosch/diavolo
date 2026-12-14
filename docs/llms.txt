@@ -2,7 +2,7 @@
 
 > Check and look at glTF/GLB 3D models without Blender or a GPU. One static Linux x86-64 binary, one JSON line per run, made for agents.
 
-Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0 and gltfpack, not yet on Sculta.
+Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0, gltfpack and Sculta 0.4.7.
 
 Install (checksum verified, to ~/.local/bin):
 
