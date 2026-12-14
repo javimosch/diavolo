@@ -5,6 +5,25 @@
 Check and look at a glTF model in under a second: one small program, no Blender,
 no GPU. Made for agents that build 3D assets: JSON out, meaningful exit codes.
 
+## Where it fits
+
+diavolo does not model. Make the asset with whatever you like, then point
+diavolo at the glTF that came out.
+
+| Tool | What it is | Reach for it to |
+|---|---|---|
+| [Blender](https://www.blender.org) | full 3D application, scriptable | model, rig, animate, final renders |
+| [Angelo](https://github.com/call-me-sensei-app/angelo) | Blender fork for AI agents | the same, with tools and checks for agents |
+| [Sculta](https://github.com/wrong-nebula/sculta) | small Rust modeling engine for agents (GPL-3.0) | build geometry from code; it has its own lint and renderer |
+| **diavolo** | checker and viewer, not a modeller | check the exported file, and what an export changed |
+
+If the tool that made a model already checks what you care about, that may be
+enough. diavolo is for a check that reads the delivered file, whoever made it,
+in places where Blender is too heavy (CI, a small container, many files).
+
+diavolo has been tried on exports from Angelo 2.3.0 and gltfpack. It has not yet
+been tried on Sculta's.
+
 ## For agents
 
     curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
