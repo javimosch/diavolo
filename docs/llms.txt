@@ -1,0 +1,27 @@
+# diavolo
+
+> Check and look at glTF/GLB 3D models without Blender or a GPU. One static Linux x86-64 binary, one JSON line per run, made for agents.
+
+Install (checksum verified, to ~/.local/bin):
+
+    curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
+
+Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` for the full reference of the installed version.
+
+Commands:
+
+- `diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n]`: size, lowest point, triangles, parts, issues
+- `diavolo check new.glb --against original.glb`: what an edit or export changed (materials and texture pixels are not compared)
+- `diavolo shot a.glb [b.glb] -o sheet.png`: contact sheet, one row per model
+- `diavolo render layout.json -o out.png`: a layout from one camera
+- `diavolo diff before.png after.png`: changed pixels
+- `diavolo scene layout.json`: layout checks (experimental)
+
+Limits: no PBR or shadows, no animation, no sparse accessors, no quantized skinned meshes, no progressive JPEG or KTX2.
+
+## Links
+
+- [README](https://raw.githubusercontent.com/javimosch/diavolo/main/README.md)
+- [Agent skill](https://raw.githubusercontent.com/javimosch/diavolo/main/skills/diavolo/SKILL.md)
+- [Changelog](https://raw.githubusercontent.com/javimosch/diavolo/main/CHANGELOG.md)
+- [Releases](https://github.com/javimosch/diavolo/releases)

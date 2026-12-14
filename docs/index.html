@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>diavolo - check 3D models without Blender or a GPU</title>
+<meta name="description" content="One small program that checks and renders glTF models. JSON out, meaningful exit codes, made for agents.">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="diavolo">
+<meta property="og:description" content="Check and look at glTF models without Blender or a GPU. Made for agents.">
+<meta property="og:url" content="https://javimosch.github.io/diavolo/">
+<meta property="og:image" content="https://javimosch.github.io/diavolo/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+:root{--bg:#f7f6f4;--fg:#1d1f2b;--dim:#5b6078;--card:#fff;--line:#e3e0da;--red:#c22f33}
+@media (prefers-color-scheme:dark){:root{--bg:#15161f;--fg:#e8e6f0;--dim:#a2a6bd;--card:#1d1f2b;--line:#33364a;--red:#ff6b5e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:40px 20px 80px}
+header{text-align:center}
+h1{font-size:2.6rem;margin:.2em 0 0}
+h2{margin-top:2.2em;font-size:1.3rem}
+a{color:var(--red)}
+p.lead{font-size:1.15rem;color:var(--dim)}
+pre{background:#1d1f2b;color:#e8e6f0;border:1px solid var(--line);border-radius:10px;padding:14px 16px;overflow-x:auto;font-size:13.5px;text-align:left}
+img.sheet{max-width:100%;border-radius:10px;border:1px solid var(--line)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px 16px}
+.card b{display:block;font-family:ui-monospace,monospace}
+nav a{margin:0 8px}
+</style>
+</head>
+<body>
+<main>
+<header>
+<img src="icon.svg" width="112" height="112" alt="">
+<h1>diavolo</h1>
+<p class="lead">Check and look at glTF models without Blender or a GPU.<br>One small program, made for agents that build 3D assets.</p>
+<nav><a href="https://github.com/javimosch/diavolo">GitHub</a><a href="https://github.com/javimosch/diavolo/releases/latest">Latest release</a><a href="llms.txt">llms.txt</a><a href="https://github.com/javimosch/diavolo/blob/main/skills/diavolo/SKILL.md">Agent skill</a></nav>
+</header>
+
+<h2>Install</h2>
+<pre>curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
+diavolo guide</pre>
+<p>Static Linux x86-64 binary, about 3.9 MB, checksum verified by the installer. MIT license.</p>
+
+<h2>Ask what an export changed</h2>
+<p>Here an export with object merging on lost every part name:</p>
+<pre>$ diavolo check angelo_default.glb --against original.glb
+{"file":"angelo_default.glb","size":[5.9,4.7,4.4],"min_y":0,"tris":260,"textured":true,
+ "parts":["Merged"],"notes":[],"issues":[{"code":"missing_part","detail":"ball"},
+ {"code":"missing_part","detail":"chimney"},{"code":"missing_part","detail":"roof"},
+ {"code":"missing_part","detail":"walls"},{"code":"added_part","detail":"Merged"}]}
+$ echo $?
+2</pre>
+
+<h2>Look at it</h2>
+<p><img class="sheet" src="sheet.png" width="1036" height="1036" alt="Four sample models, each rendered from four views"></p>
+<p>Sample models from <a href="https://github.com/KhronosGroup/glTF-Sample-Assets">glTF-Sample-Assets</a> (CC0).</p>
+
+<h2>Commands</h2>
+<div class="cards">
+<div class="card"><b>check</b>Size, triangles, parts, floating or missing pieces.</div>
+<div class="card"><b>check --against</b>What an edit or export changed.</div>
+<div class="card"><b>shot</b>Contact sheet of one or more models.</div>
+<div class="card"><b>render</b>A layout seen from one camera.</div>
+<div class="card"><b>diff</b>Which pixels changed between two pictures.</div>
+<div class="card"><b>scene</b>Layout checks (experimental).</div>
+</div>
+
+<h2>Limits</h2>
+<p><code>--against</code> does not compare materials or texture pixels. Renders have no PBR or shadows. No animation, sparse accessors, quantized skinned meshes, progressive JPEG or KTX2 textures. What cannot be read correctly is refused or listed in <code>notes</code>.</p>
+</main>
+</body>
+</html>

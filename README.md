@@ -1,7 +1,19 @@
+<p align="center"><img src="docs/icon.svg" width="112" alt="diavolo icon: a horned box on a ground grid"></p>
+
 # diavolo
 
 Check and look at a glTF model in under a second: one small program, no Blender,
 no GPU. Made for agents that build 3D assets: JSON out, meaningful exit codes.
+
+## For agents
+
+    curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
+    diavolo guide
+
+The installer verifies the checksum and puts the binary in `~/.local/bin`
+(`DIAVOLO_DIR` changes that, `DIAVOLO_VERSION=v0.5.0` pins a release). There is
+an [agent skill](skills/diavolo/SKILL.md) to copy into your agent's skills
+folder, and [llms.txt](https://javimosch.github.io/diavolo/llms.txt).
 
 ![four views of sample models](docs/sheet.png)
 
@@ -97,7 +109,7 @@ bench/make_fixtures.py -- fx`, then see [bench/run.py](bench/run.py).
 
 ## Install
 
-Static Linux x86-64 binary on the releases page, or build from source with
+Static Linux x86-64 binary with the installer above or from the releases page, or build from source with
 [machin](https://github.com/javimosch/machin) 0.152.0 or later, a C++ compiler and the zlib, libwebp and libdraco
 development packages: `./build.sh`. Releases use libdraco 1.5.7, built by
 `tools/build-draco.sh`.

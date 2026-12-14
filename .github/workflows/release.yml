@@ -33,6 +33,15 @@ jobs:
           python3 tests/test.py dist/diavolo-linux-amd64
           python3 tests/fuzz.py dist/diavolo-linux-amd64 500
           (cd dist && sha256sum diavolo-linux-amd64 > SHA256SUMS.txt)
-      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "diavolo ${GITHUB_REF_NAME#v}" --notes-file CHANGELOG.md
+      - name: publish
+        run: |
+          cp install.sh dist/
+          tools/release-notes.sh "${GITHUB_REF_NAME#v}" > notes.md
+          gh release create "$GITHUB_REF_NAME" dist/* --title "diavolo ${GITHUB_REF_NAME#v}" --notes-file notes.md
         env:
           GH_TOKEN: ${{ github.token }}
+      - name: the published installer works
+        run: |
+          d=$(mktemp -d)
+          curl -fsSL --retry 5 --retry-all-errors "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/install.sh" | DIAVOLO_DIR="$d" DIAVOLO_VERSION="$GITHUB_REF_NAME" sh
+          test "$("$d/diavolo" version)" = "diavolo ${GITHUB_REF_NAME#v}"
