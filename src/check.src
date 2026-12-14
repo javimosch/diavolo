@@ -1,6 +1,5 @@
 // diavolo check: pre-render facts and problems of a model, as one JSON line.
-// Bounds are measured on the vertices; Draco files fall back to the
-// boxes their accessors declare.
+// Bounds are measured on the vertices.
 type Node struct {
     name string
     translation []float

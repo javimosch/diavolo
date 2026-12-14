@@ -10,8 +10,6 @@ type Gl struct {
     textures []string
     bufs []bytes
     slots []int
-    // Draco: only the declared boxes can be read
-    compressed bool
     // per bufferView, the meshopt stream unpacked: index into bufs, -1 as stored, -2 unreadable
     unpacked []int
     filtered []int
@@ -297,24 +295,37 @@ func grow(p, x, y, z) (out) {
     if z > out.hi[2] { out.hi[2] = z }
 }
 
-// compressed geometry cannot be read: take the box the accessor declares
-func declared_box(p, g, ai, m) (out) {
-    out = p
-    if ai < 0 || ai >= len(g.accessors) { return out }
-    lo := floats(g.accessors[ai], ".min")
-    hi := floats(g.accessors[ai], ".max")
-    if len(lo) < 3 || len(hi) < 3 { return out }
-    c := 0
-    while c < 8 {
-        x := lo[0]
-        y := lo[1]
-        z := lo[2]
-        if c % 2 == 1 { x = hi[0] }
-        if (c / 2) % 2 == 1 { y = hi[1] }
-        if c / 4 == 1 { z = hi[2] }
-        out = grow(out, m[0]*x + m[1]*y + m[2]*z + m[3], m[4]*x + m[5]*y + m[6]*z + m[7], m[8]*x + m[9]*y + m[10]*z + m[11])
-        c = c + 1
+// one Draco primitive, decoded to the same arrays an uncompressed one gives
+func draco_primitive(g, pr) (p3, uv, vc, idx, err) {
+    p3 = make([]float, 0)
+    uv = make([]float, 0)
+    vc = make([]float, 0)
+    idx = make([]int, 0)
+    err = "bad Draco data"
+    x := field(pr, ".extensions.KHR_draco_mesh_compression")
+    vi := geti(x, ".bufferView", -1)
+    if vi < 0 || vi >= len(g.views) { return p3, uv, vc, idx, err }
+    bi := geti(g.views[vi], ".buffer", -1)
+    off := geti(g.views[vi], ".byteOffset", 0)
+    n := geti(g.views[vi], ".byteLength", 0)
+    if bi < 0 || bi >= len(g.bufs) || off < 0 || n < 1 || off + n > len(g.bufs[bi]) { return p3, uv, vc, idx, err }
+    src := raw_copy(bytes_sub(g.bufs[bi], off, off + n))
+    m := dz_open(src, n)
+    if m != 0 {
+        faces := dz_faces(m)
+        points := dz_points(m)
+        if faces > 0 && faces <= 3000000 && points > 0 && points <= 9000000 {
+            p3 = draco_floats(m, geti(x, ".attributes.POSITION", -1), 3, points)
+            t0 := geti(x, ".attributes.TEXCOORD_0", -1)
+            if t0 >= 0 { uv = draco_floats(m, t0, 2, points) }
+            c0 := geti(x, ".attributes.COLOR_0", -1)
+            if c0 >= 0 { vc = draco_floats(m, c0, 3, points) }
+            idx = draco_indices(m, faces)
+            if len(p3) > 0 { err = "" }
+        }
+        dz_close(m)
     }
+    free(src)
 }
 
 // KHR_texture_transform of the base colour: offset, rotation, scale
@@ -383,8 +394,62 @@ func material_of(s, g, mi) (rgb, tx, al, err) {
     }
     ti := geti(o, ".pbrMetallicRoughness.baseColorTexture.index", -1)
     if ti >= 0 && ti < len(g.textures) {
-        src := geti(g.textures[ti], ".source", -1)
+        src := geti(g.textures[ti], ".extensions.EXT_texture_webp.source", -1)
+        if src < 0 { src = geti(g.textures[ti], ".source", -1) }
         if src >= 0 && src < len(g.slots) { tx = g.slots[src] }
+    }
+}
+
+func plain_primitive(g, pr) (p3, uv, vc, idx, err) {
+    p3 = make([]float, 0)
+    uv = make([]float, 0)
+    vc = make([]float, 0)
+    idx = make([]int, 0)
+    err = ""
+    pos := geti(pr, ".attributes.POSITION", -1)
+    ix := geti(pr, ".indices", -1)
+    a := accessor(g, pos)
+    if a.err != "" {
+        err = a.err
+        return p3, uv, vc, idx, err
+    }
+    if a.width != 3 {
+        err = "positions are not three numbers each"
+        return p3, uv, vc, idx, err
+    }
+    p3 = read_floats(g, a, 3)
+    nv := a.count
+    t0 := geti(pr, ".attributes.TEXCOORD_0", -1)
+    if t0 != -1 {
+        u := accessor(g, t0)
+        if u.err != "" || u.count < nv || u.width != 2 {
+            err = "bad texture coordinates"
+            return p3, uv, vc, idx, err
+        }
+        uv = read_floats(g, u, 2)
+    }
+    c0 := geti(pr, ".attributes.COLOR_0", -1)
+    if c0 != -1 {
+        ca := accessor(g, c0)
+        if ca.err != "" || ca.count < nv || ca.width < 3 {
+            err = "bad vertex colours"
+            return p3, uv, vc, idx, err
+        }
+        vc = read_floats(g, ca, 3)
+    }
+    if ix != -1 {
+        q := accessor(g, ix)
+        if q.err != "" || q.width != 1 || q.kind == 5126 {
+            err = "bad indices"
+            return p3, uv, vc, idx, err
+        }
+        idx = read_indices(g, q)
+    } else {
+        i := 0
+        while i < nv {
+            idx = append(idx, i)
+            i = i + 1
+        }
     }
 }
 
@@ -395,63 +460,32 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         out.notes = append(out.notes, "skipped a primitive that is not a triangle list")
         return out, part
     }
-    pos := geti(pr, ".attributes.POSITION", -1)
-    ix := geti(pr, ".indices", -1)
-    if g.compressed {
-        part = declared_box(part, g, pos, m)
-        if ix >= 0 && ix < len(g.accessors) {
-            part.tris = part.tris + geti(g.accessors[ix], ".count", 0) / 3
-        } else {
-            if pos >= 0 && pos < len(g.accessors) { part.tris = part.tris + geti(g.accessors[pos], ".count", 0) / 3 }
-        }
-        return out, part
-    }
-    a := accessor(g, pos)
-    if a.err != "" {
-        out.err = a.err
-        return out, part
-    }
-    if a.width != 3 {
-        out.err = "positions are not three numbers each"
-        return out, part
-    }
-    p3 := read_floats(g, a, 3)
-    nv := a.count
+    p3 := make([]float, 0)
     uv := make([]float, 0)
     vc := make([]float, 0)
-    t0 := geti(pr, ".attributes.TEXCOORD_0", -1)
-    if t0 != -1 {
-        u := accessor(g, t0)
-        if u.err != "" || u.count < nv || u.width != 2 {
-            out.err = "bad texture coordinates"
-            return out, part
-        }
-        uv = read_floats(g, u, 2)
-    }
-    c0 := geti(pr, ".attributes.COLOR_0", -1)
-    if c0 != -1 {
-        ca := accessor(g, c0)
-        if ca.err != "" || ca.count < nv || ca.width < 3 {
-            out.err = "bad vertex colours"
-            return out, part
-        }
-        vc = read_floats(g, ca, 3)
-    }
     idx := make([]int, 0)
-    if ix != -1 {
-        q := accessor(g, ix)
-        if q.err != "" || q.width != 1 || q.kind == 5126 {
-            out.err = "bad indices"
+    if field(pr, ".extensions.KHR_draco_mesh_compression") != "" {
+        dp, du, dc, di, derr := draco_primitive(g, pr)
+        if derr != "" {
+            out.err = derr
             return out, part
         }
-        idx = read_indices(g, q)
+        p3 = dp
+        uv = du
+        vc = dc
+        idx = di
     } else {
-        i := 0
-        while i < nv {
-            idx = append(idx, i)
-            i = i + 1
+        rp, ru, rc, ri, rerr := plain_primitive(g, pr)
+        if rerr != "" {
+            out.err = rerr
+            return out, part
         }
+        p3 = rp
+        uv = ru
+        vc = rc
+        idx = ri
     }
+    nv := len(p3) / 3
     rgb, tx, al, merr := material_of(out, g, geti(pr, ".material", -1))
     if merr != "" {
         out.err = merr
@@ -620,7 +654,7 @@ func unpack_views(g) (out) {
     }
 }
 
-// draw decides whether textures are decoded and Draco geometry refused
+// draw decides whether textures are decoded
 func load_soup(path, draw) (s) {
     b := read_file_bytes(path)
     if len(b) == 0 { return bad("cannot read the file") }
@@ -642,30 +676,26 @@ func load_soup(path, draw) (s) {
     js = trim(js)
     if !has_prefix(js, "{") || !json_valid(js) || field(js, ".asset") == "" { return bad("not a glTF 2.0 or glb file") }
     required := field(js, ".extensionsRequired")
-    packed := contains(required, "KHR_draco_mesh_compression")
-    if packed && draw { return bad("Draco compressed geometry is not supported (meshopt is)") }
-    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), compressed: packed, unpacked: make([]int, 0), filtered: make([]int, 0)}
+    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), unpacked: make([]int, 0), filtered: make([]int, 0)}
     if len(g.nodes) > 100000 { return bad("more than 100000 nodes") }
     out := new_soup()
     out.quantized = contains(required, "KHR_mesh_quantization")
     images := elements(field(js, ".images"))
     out.image_count = len(images)
-    if !packed {
-        buffers := elements(field(js, ".buffers"))
-        i := 0
-        while i < len(buffers) {
-            uri := uri_of(buffers[i])
-            data := bin
-            if uri != "" { data = load_uri(path, uri) }
-            // a placeholder that only compressed views point at
-            fallback := field(buffers[i], ".extensions.EXT_meshopt_compression.fallback") == "true"
-            if len(data) == 0 && !fallback { return bad("missing buffer " + str(i)) }
-            g.bufs = append(g.bufs, data)
-            i = i + 1
-        }
-        res := unpack_views(g)
-        g = res
+    buffers := elements(field(js, ".buffers"))
+    i := 0
+    while i < len(buffers) {
+        uri := uri_of(buffers[i])
+        data := bin
+        if uri != "" { data = load_uri(path, uri) }
+        // a placeholder that only compressed views point at
+        fallback := field(buffers[i], ".extensions.EXT_meshopt_compression.fallback") == "true"
+        if len(data) == 0 && !fallback { return bad("missing buffer " + str(i)) }
+        g.bufs = append(g.bufs, data)
+        i = i + 1
     }
+    res := unpack_views(g)
+    g = res
     k := 0
     while draw && k < len(images) {
         uri := uri_of(images[k])
@@ -683,7 +713,7 @@ func load_soup(path, draw) (s) {
         }
         im := decode_image(data)
         if im.w == 0 {
-            out.notes = append(out.notes, "image " + str(k) + " not decoded (baseline JPEG and 8-bit PNG only)")
+            out.notes = append(out.notes, "image " + str(k) + " not decoded (baseline JPEG, 8-bit PNG and WebP only)")
             g.slots = append(g.slots, -1)
         } else {
             g.slots = append(g.slots, len(out.images))

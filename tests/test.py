@@ -95,19 +95,17 @@ original = os.path.join(data, "original.glb")
 with tempfile.TemporaryDirectory() as d:
     ref = os.path.join(d, "ref.png")
     run("shot", original, "-o", ref, "--size", "256", "--no-labels")
-    for name in ("angelo_meshopt", "gltfpack_cc", "angelo_apart"):
+    # *_apart keeps Angelo's default WebP textures, the others keep the PNG
+    for name in ("angelo_meshopt", "gltfpack_cc", "angelo_apart", "angelo_draco"):
         path = os.path.join(data, name + ".glb")
         p = run("check", path, "--against", original)
         expect("against " + name, p.returncode == 0 and json.loads(p.stdout)["issues"] == [], p.stdout)
         out = os.path.join(d, name + ".png")
         p = run("shot", path, "-o", out, "--size", "256", "--no-labels")
-        expect("shot " + name, p.returncode == 0, p.stdout)
-        if name == "angelo_apart":
-            # WebP textures are not decoded, and the picture says so
-            expect("webp note", "not decoded" in p.stdout, p.stdout)
-        else:
-            changed = json.loads(run("diff", ref, out).stdout)["changed_pct"]
-            expect("same picture " + name, changed < 1, str(changed))
+        expect("shot " + name, p.returncode == 0 and "not decoded" not in p.stdout, p.stdout)
+        changed = json.loads(run("diff", ref, out).stdout)["changed_pct"]
+        # the WebP export is lossy: its texture really is softer than the PNG (8% of pixels move)
+        expect("same picture " + name, changed < (12 if name == "angelo_apart" else 1), str(changed))
     p = run("check", os.path.join(data, "angelo_default.glb"), "--against", original)
     codes = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
     expect("merged export", codes == ["added_part", "missing_part"], p.stdout)

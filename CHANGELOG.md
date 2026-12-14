@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.0
+
+- Reads Draco geometry (`KHR_draco_mesh_compression`, through libdraco 1.5.7) and WebP textures (libwebp).
+- Building now needs a C++ compiler, libwebp and libdraco. The static binary grows to about 3.9 MB.
+
 ## 0.4.0
 
 - Reads meshopt-compressed (`EXT_meshopt_compression`) and quantized (`KHR_mesh_quantization`) geometry, with

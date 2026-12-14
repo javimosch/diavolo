@@ -27,6 +27,7 @@ func decode_image(b) (m) {
             m = decode_jpeg(b)
         } else {
             m = no_img()
+            if len(b) > 12 && byte_at(b, 0) == 82 && byte_at(b, 8) == 87 { m = decode_webp(b) }
         }
     }
 }

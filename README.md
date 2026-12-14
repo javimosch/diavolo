@@ -51,15 +51,17 @@ drawn n pixels wide) and `--no-labels`.
 ## What it reads
 
 glTF 2.0 `.glb` and `.gltf` (external or embedded buffers), triangle lists,
-vertex colours, baseline JPEG and 8-bit PNG textures. Meshopt-compressed and quantized geometry
-(`EXT_meshopt_compression`, `KHR_mesh_quantization`) and `KHR_texture_transform` are read.
+vertex colours; baseline JPEG, 8-bit PNG and WebP textures. Meshopt, Draco and
+quantized geometry (`EXT_meshopt_compression`, `KHR_draco_mesh_compression`,
+`KHR_mesh_quantization`) and `KHR_texture_transform` are read. Draco and WebP
+go through libdraco and libwebp.
 
 glTF alpha (`BLEND`, `MASK`) is drawn by `render` and `shot`.
 
-Not supported: PBR, shadows, animation (skinned meshes are shown in
-bind pose), sparse accessors, quantized skinned meshes, progressive JPEG, WebP
-and KTX2 textures (the mesh is drawn untextured, with a note). Draco files can be
-checked from their declared boxes but not drawn. What cannot be read correctly is refused or listed in `notes`.
+Not supported: PBR, shadows, animation (skinned meshes are shown in bind pose),
+sparse accessors, quantized skinned meshes, progressive JPEG and KTX2 textures
+(the mesh is drawn untextured, with a note). What cannot be read correctly is
+refused or listed in `notes`.
 
 ## Compared with Blender and Angelo
 
@@ -68,6 +70,9 @@ Blender 5.3.0 running [our script](bench/blender_check.py), and by the
 [Angelo](https://github.com/call-me-sensei-app/angelo) 2.3.0 binary (a Blender
 fork) running that same script. Measured 2026-12-13 in a container with 6 cores
 and 8 GB; median of three runs.
+
+Since then diavolo has gained Draco and WebP decoding, and its download has grown
+from 1.4 MB to about 3.9 MB; the table is what was measured with 0.2.2.
 
 | | diavolo | Blender + script | Angelo + script |
 |---|---|---|---|
@@ -93,7 +98,9 @@ bench/make_fixtures.py -- fx`, then see [bench/run.py](bench/run.py).
 ## Install
 
 Static Linux x86-64 binary on the releases page, or build from source with
-[machin](https://github.com/javimosch/machin) 0.152.0 or later: `./build.sh`.
+[machin](https://github.com/javimosch/machin) 0.152.0 or later, a C++ compiler and the zlib, libwebp and libdraco
+development packages: `./build.sh`. Releases use libdraco 1.5.7, built by
+`tools/build-draco.sh`.
 
 ## Test
 

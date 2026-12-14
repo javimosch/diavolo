@@ -16,12 +16,16 @@ jobs:
           curl -fsSLO $B/machin-v0.152.0-linux-amd64
           curl -fsSL $B/SHA256SUMS.txt | grep ' machin-v0.152.0-linux-amd64$' | sha256sum -c -
           sudo install -m755 machin-v0.152.0-linux-amd64 /usr/local/bin/machin
-          sudo apt-get install -y zlib1g-dev
+          sudo apt-get install -y zlib1g-dev libwebp-dev
+      - uses: actions/cache@v4
+        with:
+          path: ~/draco
+          key: draco-ubuntu-22.04-${{ hashFiles('tools/build-draco.sh') }}
+      - run: tools/build-draco.sh "$HOME/draco"
       - name: static build
         run: |
-          ./build.sh
           mkdir dist
-          machin build diavolo.mfl -o dist/diavolo-linux-amd64 --cflags "-static"
+          DRACO="$HOME/draco" ./build.sh dist/diavolo-linux-amd64 -static
           file dist/diavolo-linux-amd64 | grep -q 'statically linked'
       - name: test the file that gets published
         run: |
