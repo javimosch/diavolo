@@ -286,7 +286,7 @@ func check(path, want) (report, code) {
 
 func usage_fail(msg) {
     println("{\"error\":" + json(msg) + "}")
-    exit(1)
+    quit(1)
 }
 
 func check_cli(a) {
@@ -323,5 +323,5 @@ func check_cli(a) {
     }
     report, code := check(a[2], want)
     println(report)
-    exit(code)
+    quit(code)
 }

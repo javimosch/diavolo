@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """fuzz.py <diavolo binary> [rounds] [seed model...]: damaged files must be refused or read, never crash."""
 import json, os, random, struct, subprocess, sys, tempfile
+os.environ["DIAVOLO_TELEMETRY"] = "0"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import make_models as mm

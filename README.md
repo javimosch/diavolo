@@ -49,6 +49,23 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
 
 Exit 0 clean, 2 problems found, 1 input unreadable.
 
+## Usage telemetry
+
+diavolo sends one anonymous usage event per `check`, `shot`, `render`, `diff` or `scene` run, after the result
+is written: tool, version, event (`install` the first time, then `run` or `error`), verb, OS, CPU architecture,
+exit class and time. Nothing else: no install id, no arguments, no model, texture or node names, no paths, no
+error text, no hostname. `version`, `guide` and unknown commands send nothing.
+
+- It is sent with `curl` in the background (2 second limit, no retry, failures are silent) and never changes
+  output or exit code. Without `curl`, nothing is sent. diavolo itself links no TLS.
+- The first run prints a 3-line notice on stderr, never on stdout.
+- Off with `DIAVOLO_TELEMETRY=0` or `DO_NOT_TRACK=1`, or for good with `diavolo telemetry --off`. It is off
+  by itself when `CI`, `GITHUB_ACTIONS`, `GITLAB_CI`, `BUILDKITE` and similar are set.
+- `diavolo telemetry` prints the exact next payload, the endpoint and why it is on or off.
+- The collector is `https://grange.intrane.fr/t`; `DIAVOLO_TELEMETRY_URL` points it at your own.
+
+Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
+
 ## check
 
 Size, lowest point, triangle count, textures, part names, and problems:

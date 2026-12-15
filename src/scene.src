@@ -476,5 +476,5 @@ func scene_cli(a) {
     }
     out, code := scene(a[2], models)
     println(out)
-    exit(code)
+    quit(code)
 }

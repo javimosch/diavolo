@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """test.py <diavolo binary>: known faults are found, every model renders, bad input is refused."""
-import json, os, struct, subprocess, sys, tempfile, zlib
+import http.server, json, os, struct, subprocess, sys, tempfile, threading, time, zlib
 
 exe = os.path.abspath(sys.argv[1])
 here = os.path.dirname(os.path.abspath(__file__))
 fails = []
+checks = [0]
+# ordinary runs send nothing; the telemetry section below sets its own environment
+os.environ["DIAVOLO_TELEMETRY"] = "0"
 
 
 def run(*args):
@@ -12,6 +15,7 @@ def run(*args):
 
 
 def expect(label, ok, detail=""):
+    checks[0] += 1
     if not ok:
         fails.append(label + " " + detail)
 
@@ -125,5 +129,133 @@ with tempfile.TemporaryDirectory() as d:
         p = run("diff", pic(bad), pic(bad))
         expect("refuse " + bad, p.returncode == 1 and "error" in p.stdout, str(p.returncode) + p.stdout)
 
+# telemetry: only ever against a listener on 127.0.0.1, in a throwaway HOME, never the real collector
+got = []
+
+
+class Collector(http.server.BaseHTTPRequestHandler):
+    def do_POST(self):
+        got.append(self.rfile.read(int(self.headers["Content-Length"])).decode())
+        self.send_response(200)
+        self.end_headers()
+
+    def log_message(self, *a):
+        pass
+
+
+srv = http.server.HTTPServer(("127.0.0.1", 0), Collector)
+threading.Thread(target=srv.serve_forever, daemon=True).start()
+url = "http://127.0.0.1:%d/t" % srv.server_address[1]
+schema = json.load(open(os.path.join(here, "event.schema.json")))
+allowed = set(schema["properties"])
+try:
+    import jsonschema
+except ImportError:
+    jsonschema = None
+with tempfile.TemporaryDirectory() as d:
+    subprocess.run([sys.executable, os.path.join(here, "make_models.py"), d], check=True)
+    good, bad = os.path.join(d, "good.glb"), os.path.join(d, "absent.glb")
+    scene = os.path.join(d, "s.json")
+    json.dump({"size": [20, 20], "objects": [{"id": "a", "at": [1, 1], "size": [3, 3]}]}, open(scene, "w"))
+    drop = ("DIAVOLO_TELEMETRY", "DO_NOT_TRACK", "CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE",
+            "JENKINS_URL", "TF_BUILD", "CIRCLECI", "XDG_CONFIG_HOME")
+
+    def tel(home, *args, **env):
+        e = {k: v for k, v in os.environ.items() if k not in drop}
+        e.update(HOME=os.path.join(d, home), DIAVOLO_TELEMETRY_URL=url)
+        e.update(env)
+        return subprocess.run([exe, *args], capture_output=True, text=True, timeout=20, env=e)
+
+    def settle(n):
+        for _ in range(60):
+            if len(got) >= n:
+                break
+            time.sleep(0.1)
+        time.sleep(0.3)
+
+    # first run: JSON alone on stdout, the notice on stderr, an install event
+    p = tel("h", "check", good)
+    expect("tel stdout is still json", json.loads(p.stdout)["file"] == good and "telemetry" not in p.stdout, p.stdout)
+    expect("tel notice on stderr, max 4 lines", p.stderr.count("[telemetry]") == len(p.stderr.splitlines()) and 1 <= len(p.stderr.splitlines()) <= 4, p.stderr)
+    settle(1)
+    expect("tel install event", len(got) == 1 and json.loads(got[0])["event"] == "install", str(got))
+    # second run: no notice, a run event; findings are a result, not a failure
+    p = tel("h", "check", good, "--height", "99")
+    expect("tel notice once", p.returncode == 2 and p.stderr == "", p.stderr)
+    settle(2)
+    expect("tel run event", len(got) == 2 and json.loads(got[1])["event"] == "run" and json.loads(got[1])["exit_class"] == 0, str(got))
+    # an unreadable input is an error event, class 80, and says nothing about the file
+    p = tel("h", "check", bad)
+    settle(3)
+    last = json.loads(got[-1]) if got else {}
+    expect("tel error event", p.returncode == 1 and len(got) == 3 and last["event"] == "error" and last["exit_class"] == 80 and "absent" not in got[-1], str(got))
+    for verb, args in (("scene", [scene]), ("shot", [good, "-o", os.path.join(d, "o.png"), "--size", "64"]), ("diff", [os.path.join(d, "o.png"), os.path.join(d, "o.png")])):
+        n = len(got)
+        p = tel("h", verb, *args)
+        settle(n + 1)
+        expect("tel verb " + verb, len(got) == n + 1 and json.loads(got[-1])["verb"] == verb and p.stderr == "", str(got[n:]) + p.stderr)
+    # every captured payload is exactly the allow-list, and no id is sent
+    for line in got:
+        o = json.loads(line)
+        expect("tel allow-list", set(o) == allowed - {"install_id"} and o["tool"] == "diavolo" and "install_id" not in o, line)
+        if jsonschema:
+            try:
+                jsonschema.validate(o, schema)
+            except jsonschema.ValidationError as e:
+                expect("tel schema", False, line + " " + e.message)
+    for secret in (d, "good.glb", "absent", "s.json", "/home"):
+        expect("tel leaks nothing " + secret, not any(secret in line for line in got), str(got))
+    # the verbs that must not count, and every way off, send nothing
+    n = len(got)
+    tel("h", "version")
+    tel("h", "guide")
+    tel("h", "check", "--help")
+    tel("h", "nonsense", good)
+    tel("h", "telemetry")
+    tel("h2", "version")
+    tel("h3", "check", good, DO_NOT_TRACK="1")
+    tel("h3", "check", good, DIAVOLO_TELEMETRY="0")
+    tel("h3", "check", good, DIAVOLO_TELEMETRY="off")
+    for ci in ("CI", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE"):
+        tel("h3", "check", good, **{ci: "true"})
+    p = tel("h3", "check", good, DO_NOT_TRACK="1")
+    expect("tel off prints no notice", p.stderr == "", p.stderr)
+    expect("tel off leaves no state", not os.path.exists(os.path.join(d, "h3")), "")
+    settle(n + 1)
+    expect("tel off and non-use verbs send nothing", len(got) == n, str(got[n:]))
+    # `telemetry` shows the payload that would go out, the reasons, and --off persists
+    r = json.loads(tel("h4", "telemetry").stdout)["data"]
+    expect("tel command", r["enabled"] is True and r["install_id"] is None and r["endpoint"] == url and r["disable"] == "DIAVOLO_TELEMETRY=0"
+           and set(r["next_payload"]) == allowed - {"install_id"} and r["next_payload"]["event"] == "install" and r["notice_shown"] is False and r["last_sent"] is None, str(r))
+    expect("tel command, no event", len(got) == n, "")
+    expect("tel reason DO_NOT_TRACK", "DO_NOT_TRACK" in json.loads(tel("h4", "telemetry", DO_NOT_TRACK="1").stdout)["data"]["reason"], "")
+    expect("tel reason CI", json.loads(tel("h4", "telemetry", CI="1").stdout)["data"]["reason"] == "CI detected", "")
+    expect("tel reason env", json.loads(tel("h4", "telemetry", DIAVOLO_TELEMETRY="0").stdout)["data"]["enabled"] is False, "")
+    r = json.loads(tel("h", "telemetry").stdout)["data"]
+    expect("tel command after use", r["notice_shown"] is True and r["last_sent"] is not None and r["next_payload"]["event"] == "run", str(r))
+    r = json.loads(tel("h", "telemetry", "--off").stdout)["data"]
+    expect("tel --off", r["enabled"] is False and "--off" in r["reason"] and r["changed"] == "off, saved", str(r))
+    tel("h", "check", good)
+    tel("h", "scene", scene)
+    settle(n + 1)
+    expect("tel --off persists, sends nothing", len(got) == n, str(got[n:]))
+    expect("tel --on", json.loads(tel("h", "telemetry", "--on").stdout)["data"]["enabled"] is True, "")
+    p = tel("h", "telemetry", "--bogus")
+    expect("tel refuses unknown flag", p.returncode == 1 and not p.stdout.startswith('{"ok":true'), p.stdout)
+    # a collector that is down changes nothing: same stdout, same exit code, no stderr, no delay
+    t0 = time.time()
+    a = tel("h5", "check", good, DIAVOLO_TELEMETRY_URL="http://127.0.0.1:1/t")
+    b = tel("h5", "check", good, DIAVOLO_TELEMETRY_URL="http://127.0.0.1:1/t")
+    expect("tel unreachable collector", a.returncode == 0 and b.returncode == 0 and a.stdout == b.stdout == run("check", good).stdout
+           and b.stderr == "" and time.time() - t0 < 10, a.stderr + b.stderr)
+    # the URL goes to a shell: anything but plain URL characters is not sent, and nothing runs
+    mark = os.path.join(d, "pwned")
+    n = len(got)
+    tel("h6", "check", good, DIAVOLO_TELEMETRY_URL="http://127.0.0.1:1/t';touch %s;'" % mark)
+    time.sleep(0.5)
+    expect("tel url is not shell-injectable", not os.path.exists(mark) and len(got) == n, "")
+srv.shutdown()
+
+print("%d checks" % checks[0])
 print("\n".join(fails) if fails else "all tests passed")
 sys.exit(1 if fails else 0)

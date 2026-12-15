@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.0
+
+- **Usage telemetry, on by default, off with one switch.** `check`, `shot`, `render`, `diff` and `scene` send one
+  anonymous event (tool, version, install/run/error, verb, os, arch, exit class, time) through `curl`, after the
+  result is written. No arguments, file names, paths or ids. A 3-line notice appears once on stderr.
+  `DIAVOLO_TELEMETRY=0`, `DO_NOT_TRACK=1`, `diavolo telemetry --off` and CI environments turn it off;
+  `diavolo telemetry` shows the exact payload. See the README and `diavolo guide`.
+
 ## 0.6.0
 
 - `shot` and `render` are faster: only base colour textures are decoded, and PNG, JPEG and WebP go through

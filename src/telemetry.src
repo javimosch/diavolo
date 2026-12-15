@@ -1,0 +1,187 @@
+// Usage telemetry, as cli-telemetry-spec describes it: https://github.com/javimosch/cli-telemetry-spec
+// One POST of an allow-listed JSON object, disclosed on stderr first, off by one environment variable.
+// Sent by curl, detached (the binary links no TLS and stays static); a machine without curl sends nothing.
+// No install id is kept: the install event fires once per machine.
+
+// verbs that count as use. version, help, guide, decode and unknown verbs never produce an event.
+func tel_counts(tverb) (tyes) {
+    tyes = false
+    if tverb == "check" || tverb == "shot" || tverb == "render" || tverb == "diff" || tverb == "scene" { tyes = true }
+}
+
+func tel_dir() (tdir) {
+    tdir = env("XDG_CONFIG_HOME")
+    if len(tdir) == 0 {
+        h := env("HOME")
+        if len(h) == 0 { tdir = ""  return }
+        tdir = h + "/.config"
+    }
+    tdir = tdir + "/diavolo"
+}
+
+func tel_mkdir_p(tdir) (tok) {
+    tok = false
+    if len(tdir) == 0 { return }
+    parts := split(tdir, "/")
+    cur := ""
+    i := 0
+    while i < len(parts) {
+        if len(parts[i]) > 0 {
+            cur = cur + "/" + parts[i]
+            mkdir(cur)
+        }
+        i = i + 1
+    }
+    probe := tdir + "/.w"
+    if write_file(probe, "1") < 0 { return }
+    remove(probe)
+    tok = true
+}
+
+func tel_has(tname) (tyes) {
+    tyes = len(env(tname)) > 0
+}
+
+func tel_exists(tfile) (tyes) {
+    tyes = false
+    tdir := tel_dir()
+    if len(tdir) == 0 { return }
+    tyes = len(read_file(tdir + "/" + tfile)) > 0
+}
+
+func tel_url() (turl) {
+    turl = env("DIAVOLO_TELEMETRY_URL")
+    if len(turl) == 0 { turl = "https://grange.intrane.fr/t" }
+}
+
+// why it is off, or "" when on. Everything here runs before any network code.
+func tel_off_reason() (treason) {
+    treason = ""
+    d := env("DO_NOT_TRACK")
+    if len(d) > 0 && d != "0" { treason = "DO_NOT_TRACK is set"  return }
+    t := to_lower(env("DIAVOLO_TELEMETRY"))
+    if t == "0" || t == "false" || t == "off" || t == "no" { treason = "DIAVOLO_TELEMETRY=" + env("DIAVOLO_TELEMETRY")  return }
+    if len(tel_dir()) == 0 { treason = "no config directory (HOME unset)"  return }
+    if tel_exists("telemetry-off") { treason = "disabled by `diavolo telemetry --off`"  return }
+    ci := []string{"CI", "CONTINUOUS_INTEGRATION", "GITHUB_ACTIONS", "GITLAB_CI", "BUILDKITE", "JENKINS_URL", "TF_BUILD", "CIRCLECI"}
+    i := 0
+    while i < len(ci) {
+        if tel_has(ci[i]) { treason = "CI detected"  return }
+        i = i + 1
+    }
+}
+
+// diavolo exits 0 clean, 2 findings (a result, not a failure) and 1 input unreadable or bad arguments.
+// The collector knows the cli-output-spec classes: 1 is input/validation, 80.
+func tel_class(tcode) (tcls) {
+    tcls = 0
+    if tcode == 1 { tcls = 80 }
+    if tcode > 2 { tcls = 110 }
+}
+
+func tel_next_event(tcode) (tev) {
+    tev = "install"
+    if tel_exists("telemetry-notice-shown") {
+        tev = "run"
+        if tel_class(tcode) != 0 { tev = "error" }
+    }
+}
+
+func tel_arch() (tarch) {
+    tarch = "unknown"
+    c, o, e := exec("uname -m")
+    if c == 0 {
+        o = trim(o)
+        if len(o) > 0 && len(o) < 16 { tarch = o }
+    }
+}
+
+// the only place a payload is made: `diavolo telemetry` prints exactly this, and the send posts exactly this
+func tel_payload(tev, tverb, tcode) (tjson) {
+    tjson = "{\"tool\":\"diavolo\",\"version\":\"" + version() + "\",\"event\":\"" + tev + "\",\"verb\":\"" + tverb +
+        "\",\"os\":\"linux\",\"arch\":\"" + tel_arch() + "\",\"exit_class\":" + str(tel_class(tcode)) +
+        ",\"ts\":\"" + time_format_utc(now(), "%Y-%m-%dT%H:%M:%SZ") + "\"}"
+}
+
+// the URL goes into a shell command line, so only plain URL characters are let through
+func tel_url_safe(turl) (tyes) {
+    tyes = len(turl) > 0 && (has_prefix(turl, "https://") || has_prefix(turl, "http://"))
+    ok := "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:/._-~%?=&+,@"
+    i := 0
+    while i < len(turl) {
+        if index(ok, substr(turl, i, i + 1)) < 0 { tyes = false }
+        i = i + 1
+    }
+}
+
+func tel_notice() {
+    write(2, "[telemetry] diavolo sends anonymous usage counts: tool, version, os/arch, which verb ran,\n")
+    write(2, "[telemetry] and whether it failed. No identity, arguments, file names, paths or data.\n")
+    write(2, "[telemetry] Exact payload: `diavolo telemetry`. Disable: DIAVOLO_TELEMETRY=0 (or DO_NOT_TRACK=1).\n")
+}
+
+// called after the result is written. Never waits for the collector, never changes the exit code.
+func tel_report(tcode) {
+    a := args()
+    if len(a) < 2 { return }
+    tverb := a[1]
+    if !tel_counts(tverb) { return }
+    if tel_off_reason() != "" { return }
+    tev := tel_next_event(tcode)
+    tdir := tel_dir()
+    if tev == "install" {
+        if !tel_mkdir_p(tdir) { return }
+        tel_notice()
+        write_file(tdir + "/telemetry-notice-shown", "1")
+    }
+    turl := tel_url()
+    if !tel_url_safe(turl) { return }
+    if system("command -v curl >/dev/null 2>&1") != 0 { return }
+    body := tel_payload(tev, tverb, tcode)
+    system("(curl -s -m 2 -X POST -H 'Content-Type: application/json' -d '" + body + "' '" + turl + "' </dev/null >/dev/null 2>&1 &)")
+    if tel_mkdir_p(tdir) { write_file(tdir + "/telemetry-last-sent", time_format_utc(now(), "%Y-%m-%dT%H:%M:%SZ")) }
+}
+
+// the end of every verb that counts: result already written, then the report, then the exit
+func quit(tcode) {
+    tel_report(tcode)
+    exit(tcode)
+}
+
+func telemetry_cli(a) {
+    off := false
+    on := false
+    i := 2
+    while i < len(a) {
+        if a[i] == "--off" { off = true }
+        else if a[i] == "--on" { on = true }
+        else if a[i] == "--reset-id" { i = i }
+        else {
+            println("{\"ok\":false,\"error\":{\"code\":80,\"type\":\"usage\",\"message\":\"unexpected argument\",\"recoverable\":false,\"suggestions\":[\"diavolo telemetry [--off|--on]\"]}}")
+            exit(1)
+        }
+        i = i + 1
+    }
+    tdir := tel_dir()
+    if off {
+        if !tel_mkdir_p(tdir) || write_file(tdir + "/telemetry-off", "1") < 0 {
+            println("{\"ok\":false,\"error\":{\"code\":90,\"type\":\"not_writable\",\"message\":\"cannot save the choice; use DIAVOLO_TELEMETRY=0, which needs no directory\",\"recoverable\":false,\"suggestions\":[\"DIAVOLO_TELEMETRY=0\"]}}")
+            exit(1)
+        }
+    }
+    if on && len(tdir) > 0 { remove(tdir + "/telemetry-off") }
+    why := tel_off_reason()
+    en := "false"
+    if why == "" { en = "true"  why = "enabled" }
+    last := "null"
+    ls := trim(read_file(tdir + "/telemetry-last-sent"))
+    if len(tdir) > 0 && len(ls) > 0 { last = json(ls) }
+    shown := "false"
+    if tel_exists("telemetry-notice-shown") { shown = "true" }
+    ch := ""
+    if off { ch = ",\"changed\":\"off, saved\"" }
+    if on { ch = ",\"changed\":\"on, saved\"" }
+    println("{\"ok\":true,\"data\":{\"enabled\":" + en + ",\"reason\":" + json(why) + ",\"endpoint\":" + json(tel_url()) + ",\"install_id\":null," +
+        "\"next_payload\":" + tel_payload(tel_next_event(0), "check", 0) + ",\"payload_note\":\"verb and exit_class are those of the run that sends it\"," +
+        "\"disable\":\"DIAVOLO_TELEMETRY=0\",\"notice_shown\":" + shown + ",\"last_sent\":" + last + ch + "}}")
+}

@@ -46,6 +46,6 @@ func diff_cli(a) {
     if changed > 0 { box = "[" + str(x0) + "," + str(y0) + "," + str(x1-x0+1) + "," + str(y1-y0+1) + "]" }
     pct := round(float(changed) * 100000.0 / float(x.w*x.h)) / 1000.0
     println("{\"changed_pct\":" + str(pct) + ",\"changed_pixels\":" + str(changed) + ",\"box\":" + box + "}")
-    if changed > 0 { exit(2) }
-    exit(0)
+    if changed > 0 { quit(2) }
+    quit(0)
 }

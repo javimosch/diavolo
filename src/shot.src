@@ -292,7 +292,7 @@ func blit(sheet, sw, px, size, ox, oy) {
 
 func shot_fail(msg) {
     println("{\"error\":" + json(msg) + "}")
-    exit(1)
+    quit(1)
 }
 
 func shot_cli(a) {
