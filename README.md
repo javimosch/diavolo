@@ -69,8 +69,13 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 ## check
 
 Size, lowest point, triangle count, textures, part names, and problems:
-`floating`, `below_ground`, `detached_parts`, `no_texture`, and against what you
-expect `height`, `footprint`, `missing_part`, `tris`. Units are metres, y is up.
+`floating`, `below_ground`, `detached_parts`, `no_texture`, texture coordinates
+(`uv_missing`: a texture but no coordinates, `uv_degenerate`: triangles with no area in
+the texture, `uv_stretch`: over 10% of a part's surface painted at a scale more than 4
+times off from the rest), and against what you
+expect `height`, `footprint`, `missing_part`, `tris`. Coordinates outside 0..1 and
+texture area used twice are only listed in `notes`: tiled and mirrored textures do both
+on purpose. Units are metres, y is up.
 The ground checks assume the origin is at the base of the model.
 Parts count as connected when their boxes touch; triangles are not intersected.
 

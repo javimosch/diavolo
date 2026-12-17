@@ -23,8 +23,8 @@ def box(sx, sy, sz):
     return pos, uv, idx
 
 
-def model(parts, textured=True):
-    """parts: (name, size, translation)"""
+def model(parts, textured=True, uv_fn=None):
+    """parts: (name, size, translation); uv_fn(name, uv) gives the coordinates, or None for no TEXCOORD_0"""
     blob = bytearray()
     g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
 
@@ -45,9 +45,12 @@ def model(parts, textured=True):
         pos, uv, idx = box(*size)
         p = acc(b"".join(struct.pack("<3f", *v) for v in pos), 5126, len(pos), "VEC3",
                 {"min": [min(v[i] for v in pos) for i in range(3)], "max": [max(v[i] for v in pos) for i in range(3)]})
-        t = acc(b"".join(struct.pack("<2f", *v) for v in uv), 5126, len(uv), "VEC2")
+        uv = uv_fn(name, uv) if uv_fn else uv
+        i_attrs = {"POSITION": p}
+        if uv is not None:
+            i_attrs["TEXCOORD_0"] = acc(b"".join(struct.pack("<2f", *v) for v in uv), 5126, len(uv), "VEC2")
         i = acc(struct.pack("<%dH" % len(idx), *idx), 5123, len(idx), "SCALAR")
-        prim = {"attributes": {"POSITION": p, "TEXCOORD_0": t}, "indices": i}
+        prim = {"attributes": i_attrs, "indices": i}
         if textured:
             prim["material"] = 0
         g["meshes"].append({"primitives": [prim]})
@@ -78,15 +81,27 @@ def glb(g, blob):
     return struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(blob)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
 
 
-def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof"):
+def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof", uv_fn=None):
     s = scale
-    return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex)
+    return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex, uv_fn)
+
+
+def only_walls(change):
+    return lambda name, uv: change(uv) if name == "walls" else uv
+
+
+# one face painted ten times smaller than the others, all of them on one point, none at all
+shrunk = only_walls(lambda uv: [(u * 0.1, v * 0.1) if k < 4 else (u, v) for k, (u, v) in enumerate(uv)])
+pointed = only_walls(lambda uv: [(0.5, 0.5) for _ in uv])
+absent = only_walls(lambda uv: None)
 
 
 EXPECT = ["--height", "4", "--footprint", "6x5", "--parts", "walls,roof", "--tris", "24"]
 CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("sunk", house(lift=-0.4), ["below_ground"]),
          ("too_big", house(scale=1.75), ["footprint", "height"]), ("detached", house(gap=0.8), ["detached_parts", "height"]),
-         ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"])]
+         ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"]),
+         ("uv_stretch", house(uv_fn=shrunk), ["uv_stretch"]), ("uv_degenerate", house(uv_fn=pointed), ["uv_degenerate"]),
+         ("uv_missing", house(uv_fn=absent), ["uv_missing"])]
 
 
 def main(out):

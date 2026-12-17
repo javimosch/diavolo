@@ -119,6 +119,10 @@ with tempfile.TemporaryDirectory() as d:
         expect("texture " + name, got == codes and p.returncode == 2, p.stdout)
         if name == "invert":
             expect("texture shared by parts is one finding", len(json.loads(p.stdout)["issues"]) == 1, p.stdout)
+    # real exports are not accused of bad coordinates
+    for name in ("original", "angelo_meshopt", "angelo_draco", "angelo_apart", "gltfpack_cc"):
+        got = [i["code"] for i in json.loads(run("check", os.path.join(data, name + ".glb")).stdout)["issues"]]
+        expect("no uv issues " + name, not [c for c in got if c.startswith("uv_")], str(got))
     p = run("check", os.path.join(data, "angelo_default.glb"), "--against", original)
     codes = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
     expect("merged export", codes == ["added_part", "missing_part"], p.stdout)

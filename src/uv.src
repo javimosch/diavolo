@@ -1,0 +1,138 @@
+// Texture coordinate checks on the parts that wear a base colour texture.
+// Triangles are stored in part order, so a part is a run of them.
+
+// the area of a triangle given as 9 numbers from at, in 3D
+func area3(a, at) (v) {
+    ex := a[at+3] - a[at]
+    ey := a[at+4] - a[at+1]
+    ez := a[at+5] - a[at+2]
+    fx := a[at+6] - a[at]
+    fy := a[at+7] - a[at+1]
+    fz := a[at+8] - a[at+2]
+    nx := ey*fz - ez*fy
+    ny := ez*fx - ex*fz
+    nz := ex*fy - ey*fx
+    v = sqrt(nx*nx + ny*ny + nz*nz) / 2.0
+}
+
+// the area of a triangle given as 6 numbers from at, in the texture
+func area2(a, at) (v) {
+    v = abs((a[at+2] - a[at]) * (a[at+5] - a[at+1]) - (a[at+3] - a[at+1]) * (a[at+4] - a[at])) / 2.0
+}
+
+func percent(n, of) (s) {
+    s = num(100.0 * float(n) / float(of)) + "%"
+}
+
+// how many triangles of the run [first, first+n) are drawn on a 128 x 128 grid of the 0..1 square,
+// counting the cells that more than one triangle covers
+func covered_twice(s, first, n) (cells, twice) {
+    cells = 0
+    twice = 0
+    grid := make([]int, 16384)
+    t := first
+    while t < first + n {
+        u := []float{s.uv[t*6], s.uv[t*6+1], s.uv[t*6+2], s.uv[t*6+3], s.uv[t*6+4], s.uv[t*6+5]}
+        t = t + 1
+        inside := true
+        k := 0
+        while k < 6 {
+            if u[k] < 0.0 || u[k] > 1.0 { inside = false }
+            k = k + 1
+        }
+        d := (u[2]-u[0])*(u[5]-u[1]) - (u[3]-u[1])*(u[4]-u[0])
+        if !inside || (d < 0.0000001 && d > -0.0000001) { continue }
+        x0 := int(floor(fmin(u[0], fmin(u[2], u[4])) * 128.0))
+        x1 := int(ceil(fmax(u[0], fmax(u[2], u[4])) * 128.0))
+        y0 := int(floor(fmin(u[1], fmin(u[3], u[5])) * 128.0))
+        y1 := int(ceil(fmax(u[1], fmax(u[3], u[5])) * 128.0))
+        if x1 > 127 { x1 = 127 }
+        if y1 > 127 { y1 = 127 }
+        y := y0
+        while y <= y1 {
+            x := x0
+            while x <= x1 {
+                px := (float(x) + 0.5) / 128.0
+                py := (float(y) + 0.5) / 128.0
+                w0 := ((u[4]-u[2])*(py-u[3]) - (u[5]-u[3])*(px-u[2])) / d
+                w1 := ((u[0]-u[4])*(py-u[5]) - (u[1]-u[5])*(px-u[4])) / d
+                w2 := 1.0 - w0 - w1
+                if w0 > 0.0 && w1 > 0.0 && w2 > 0.0 { grid[y*128+x] = grid[y*128+x] + 1 }
+                x = x + 1
+            }
+            y = y + 1
+        }
+    }
+    k := 0
+    while k < 16384 {
+        if grid[k] > 0 { cells = cells + 1 }
+        if grid[k] > 1 { twice = twice + 1 }
+        k = k + 1
+    }
+}
+
+// issues for what is wrong with the coordinates, notes for what is only worth knowing
+func uv_check(s) (issues, notes) {
+    issues = make([]string, 0)
+    notes = make([]string, 0)
+    at := 0
+    i := 0
+    while i < len(s.parts) {
+        p := s.parts[i]
+        i = i + 1
+        first := at
+        at = at + p.tris
+        if p.textured == 0 || p.tris == 0 { continue }
+        name := p.name
+        if name == "" { name = "(unnamed)" }
+        if p.with_uv < p.tris {
+            issues = issue(issues, "uv_missing", name + ": has a texture, but " + str(p.tris - p.with_uv) + " of " + str(p.tris) + " triangles have no texture coordinates")
+            continue
+        }
+        // texel density: the square root of texture area over surface area, in log
+        logd := make([]float, p.tris)
+        weight := make([]float, p.tris)
+        sum := 0.0
+        total := 0.0
+        flat := 0
+        outside := 0
+        t := 0
+        while t < p.tris {
+            a3 := area3(s.pos, (first + t) * 9)
+            a2 := area2(s.uv, (first + t) * 6)
+            k := 0
+            while k < 6 {
+                v := s.uv[(first + t) * 6 + k]
+                if v < -0.001 || v > 1.001 { outside = outside + 1; break }
+                k = k + 1
+            }
+            if a3 > 0.000000000001 {
+                if a2 < 0.0000000000001 {
+                    flat = flat + 1
+                } else {
+                    logd[t] = log(sqrt(a2 / a3))
+                    weight[t] = a3
+                    sum = sum + logd[t] * a3
+                    total = total + a3
+                }
+            }
+            t = t + 1
+        }
+        if flat * 50 > p.tris { issues = issue(issues, "uv_degenerate", name + ": " + percent(flat, p.tris) + " of triangles have no area in the texture, so they paint one texel") }
+        if total > 0.0 {
+            mean := sum / total
+            far := 0.0
+            t = 0
+            while t < p.tris {
+                if weight[t] > 0.0 && abs(logd[t] - mean) > 1.386294 { far = far + weight[t] }
+                t = t + 1
+            }
+            if far * 10.0 > total { issues = issue(issues, "uv_stretch", name + ": " + num(100.0 * far / total) + "% of the surface has a texture scale more than 4 times larger or smaller than the rest of the part") }
+        }
+        if outside > 0 { notes = append(notes, name + ": texture coordinates outside 0..1 (right for a tiled texture)") }
+        if outside == 0 {
+            cells, twice := covered_twice(s, first, p.tris)
+            if cells > 0 && twice * 5 > cells { notes = append(notes, name + ": " + percent(twice, cells) + " of the used texture area is covered more than once (right for mirrored or repeated parts, wrong for a painted atlas)") }
+        }
+    }
+}

@@ -148,13 +148,15 @@ func by_name(parts) (out) {
         i = i + 1
         if !has(at, p.name) {
             at[p.name] = len(out)
-            out = append(out, Part{name: p.name, tris: p.tris, tex: p.tex, lo: []float{p.lo[0], p.lo[1], p.lo[2]}, hi: []float{p.hi[0], p.hi[1], p.hi[2]}})
+            out = append(out, Part{name: p.name, tris: p.tris, tex: p.tex, textured: p.textured, with_uv: p.with_uv, lo: []float{p.lo[0], p.lo[1], p.lo[2]}, hi: []float{p.hi[0], p.hi[1], p.hi[2]}})
             continue
         }
         k := at[p.name]
         q := out[k]
         q.tris = q.tris + p.tris
         if q.tex < 0 { q.tex = p.tex }
+        q.textured = q.textured + p.textured
+        q.with_uv = q.with_uv + p.with_uv
         q = grow(q, p.lo[0], p.lo[1], p.lo[2])
         q = grow(q, p.hi[0], p.hi[1], p.hi[2])
         out[k] = q
@@ -329,6 +331,20 @@ func check(path, want) (report, code) {
     if alone && lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
     loose := detached(parts)
     if alone && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
+    notes := s.notes
+    if alone {
+        found, seen_notes := uv_check(s)
+        i = 0
+        while i < len(found) {
+            issues = append(issues, found[i])
+            i = i + 1
+        }
+        i = 0
+        while i < len(seen_notes) {
+            notes = append(notes, seen_notes[i])
+            i = i + 1
+        }
+    }
     if alone && !textured { issues = issue(issues, "no_texture", "no image in the file") }
     if want.height > 0.0 && off(hi[1], want.height, 0.15) { issues = issue(issues, "height", num(hi[1]) + " m, expected " + num(want.height)) }
     if want.width > 0.0 {
@@ -350,7 +366,7 @@ func check(path, want) (report, code) {
         }
     }
     if want.tris > 0 && off(float(tris), float(want.tris), 0.1) { issues = issue(issues, "tris", str(tris) + " triangles, expected " + str(want.tris)) }
-    report = "{\"file\":" + json(path) + ",\"size\":[" + num(hi[0]-lo[0]) + "," + num(hi[1]-lo[1]) + "," + num(hi[2]-lo[2]) + "],\"min_y\":" + num(lo[1]) + ",\"tris\":" + str(tris) + ",\"textured\":" + str(textured) + ",\"parts\":" + json(names) + ",\"notes\":" + json(s.notes) + ",\"issues\":[" + join(issues, ",") + "]}"
+    report = "{\"file\":" + json(path) + ",\"size\":[" + num(hi[0]-lo[0]) + "," + num(hi[1]-lo[1]) + "," + num(hi[2]-lo[2]) + "],\"min_y\":" + num(lo[1]) + ",\"tris\":" + str(tris) + ",\"textured\":" + str(textured) + ",\"parts\":" + json(names) + ",\"notes\":" + json(notes) + ",\"issues\":[" + join(issues, ",") + "]}"
     code = 0
     if len(issues) > 0 { code = 2 }
 }

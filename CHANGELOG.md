@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- `check` looks at texture coordinates of parts with a base colour texture: `uv_missing`, `uv_degenerate` and
+  `uv_stretch` are issues; coordinates outside 0..1 and texture area covered more than once are notes.
+
 ## 0.8.0
 
 - `check --against` compares base colour textures: `texture_resized`, `texture_changed` (lossy re-encodes such as

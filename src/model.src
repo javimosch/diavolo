@@ -19,6 +19,9 @@ type Part struct {
     tris int
     // the first image its triangles use (an index into Soup.images), -1 for none
     tex int
+    // triangles whose material has a base colour texture, and triangles that came with texture coordinates
+    textured int
+    with_uv int
     lo []float
     hi []float
 }
@@ -507,6 +510,11 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         return out, part
     }
     tt := uv_transform(g, geti(pr, ".material", -1))
+    wants := 0
+    mi := geti(pr, ".material", -1)
+    if mi >= 0 && mi < len(g.materials) && geti(g.materials[mi], ".pbrMetallicRoughness.baseColorTexture.index", -1) >= 0 { wants = 1 }
+    got := 0
+    if len(uv) > 0 { got = 1 }
     t := 0
     while t + 3 <= len(idx) {
         k := 0
@@ -558,6 +566,8 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         out.tex = append(out.tex, tx)
         out.alpha = append(out.alpha, al)
         part.tris = part.tris + 1
+        part.textured = part.textured + wants
+        part.with_uv = part.with_uv + got
         if tx >= 0 && part.tex < 0 { part.tex = tx }
         t = t + 3
     }
@@ -596,7 +606,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
             at = node_matrix(Node{})
             out.notes = append(out.notes, "skinned mesh '" + called + "' is measured and drawn in its bind pose")
         }
-        part := Part{name: called, tris: 0, tex: -1, lo: make([]float, 0), hi: make([]float, 0)}
+        part := Part{name: called, tris: 0, tex: -1, textured: 0, with_uv: 0, lo: make([]float, 0), hi: make([]float, 0)}
         prims := elements(field(g.meshes[mi], ".primitives"))
         k := 0
         while k < len(prims) && out.err == "" {
@@ -768,7 +778,7 @@ func load_soup(path, draw) (s) {
     i = 0
     while i < len(out.parts) {
         pt := out.parts[i]
-        box := Part{name: "", tris: 0, tex: -1, lo: out.lo, hi: out.hi}
+        box := Part{name: "", tris: 0, tex: -1, textured: 0, with_uv: 0, lo: out.lo, hi: out.hi}
         box = grow(box, pt.lo[0], pt.lo[1], pt.lo[2])
         box = grow(box, pt.hi[0], pt.hi[1], pt.hi[2])
         out.lo = box.lo
