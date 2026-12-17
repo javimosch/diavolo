@@ -76,9 +76,12 @@ Parts count as connected when their boxes touch; triangles are not intersected.
 
 `check new.glb --against original.glb` answers what an edit or export changed:
 `missing_part`, `added_part`, `part_changed` (triangles, size or place of a named
-part), `tris`, `size`, `moved`, `textures` (fewer images). Exit 0 means none of
-these. It compares geometry, part names and the image count, not materials or
-texture pixels, and the file's own problems (`floating` and so on) are left out.
+part), `tris`, `size`, `moved`, `textures` (fewer images), and for each part's base
+colour texture `texture_resized` (other size), `texture_changed` (mean error over 5/255,
+or over 5% of points off by more than 32; a lossy re-encode shows up here) and
+`texture_lost`. Exit 0 means none of these. It does not compare other materials, and
+the file's own problems (`floating` and so on) are left out. Only the first texture of
+each part is compared, on a grid of at most 512 x 512.
 
 ## shot
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.0
+
+- `check --against` compares base colour textures: `texture_resized`, `texture_changed` (lossy re-encodes such as
+  Angelo's default WebP show up) and `texture_lost`, one finding for parts that share a texture.
+  Before, an export with smeared or shrunk textures passed.
+
 ## 0.7.1
 
 - Faster loading of embedded textures and Draco meshes: the file bytes now reach the C libraries with one copy

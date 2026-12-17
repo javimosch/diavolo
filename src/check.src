@@ -148,12 +148,13 @@ func by_name(parts) (out) {
         i = i + 1
         if !has(at, p.name) {
             at[p.name] = len(out)
-            out = append(out, Part{name: p.name, tris: p.tris, lo: []float{p.lo[0], p.lo[1], p.lo[2]}, hi: []float{p.hi[0], p.hi[1], p.hi[2]}})
+            out = append(out, Part{name: p.name, tris: p.tris, tex: p.tex, lo: []float{p.lo[0], p.lo[1], p.lo[2]}, hi: []float{p.hi[0], p.hi[1], p.hi[2]}})
             continue
         }
         k := at[p.name]
         q := out[k]
         q.tris = q.tris + p.tris
+        if q.tex < 0 { q.tex = p.tex }
         q = grow(q, p.lo[0], p.lo[1], p.lo[2])
         q = grow(q, p.hi[0], p.hi[1], p.hi[2])
         out[k] = q
@@ -174,6 +175,38 @@ func box_change(lo0, hi0, lo1, hi1) (grew, shifted) {
 
 func dims(lo, hi) (s) {
     s = num(hi[0]-lo[0]) + " x " + num(hi[1]-lo[1]) + " x " + num(hi[2]-lo[2]) + " m"
+}
+
+// how far two base colour textures are from each other, on a common grid of at most 512 x 512
+// (the smaller of the two sizes in each direction): the mean error per colour channel out of 255,
+// and the share of grid points where some channel is off by more than 32
+func texture_error(a, b) (mean, pct) {
+    gw := a.w
+    if b.w < gw { gw = b.w }
+    gh := a.h
+    if b.h < gh { gh = b.h }
+    if gw > 512 { gw = 512 }
+    if gh > 512 { gh = 512 }
+    total := 0
+    bad := 0
+    y := 0
+    while y < gh {
+        x := 0
+        while x < gw {
+            p := a.px[((y*a.h)/gh)*a.w + (x*a.w)/gw]
+            q := b.px[((y*b.h)/gh)*b.w + (x*b.w)/gw]
+            dr := abs(float(p/65536 - q/65536))
+            dg := abs(float((p/256)%256 - (q/256)%256))
+            db := abs(float(p%256 - q%256))
+            total = total + int(dr + dg + db)
+            if dr > 32.0 || dg > 32.0 || db > 32.0 { bad = bad + 1 }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    n := float(gw * gh)
+    mean = float(total) / (3.0 * n)
+    pct = 100.0 * float(bad) / n
 }
 
 // what differs from the reference model
@@ -219,12 +252,50 @@ func compare(list, old, new) (issues) {
     whole, off_by := box_change(old.lo, old.hi, new.lo, new.hi)
     if whole > tol { issues = issue(issues, "size", dims(old.lo, old.hi) + " to " + dims(new.lo, new.hi)) }
     if off_by > tol { issues = issue(issues, "moved", "centre moved " + num(off_by) + " m") }
+    // textures, part by part, where both have one; parts that share a pair of textures are one finding
+    seen := make(map[string]int)
+    keys := make([]string, 0)
+    olds := make([]int, 0)
+    news := make([]int, 0)
+    who := make([][]string, 0)
+    i = 0
+    while i < len(was) {
+        a := was[i]
+        i = i + 1
+        if !has(index, a.name) || a.tex < 0 { continue }
+        b := now[index[a.name]]
+        if b.tex < 0 {
+            if new.image_count > 0 { issues = issue(issues, "texture_lost", a.name + ": had a texture, has none that could be read") }
+            continue
+        }
+        key := str(a.tex) + ":" + str(b.tex)
+        if !has(seen, key) {
+            seen[key] = len(keys)
+            keys = append(keys, key)
+            olds = append(olds, a.tex)
+            news = append(news, b.tex)
+            who = append(who, make([]string, 0))
+        }
+        who[seen[key]] = append(who[seen[key]], a.name)
+    }
+    k := 0
+    while k < len(keys) {
+        ia := old.images[olds[k]]
+        ib := new.images[news[k]]
+        names := who[k]
+        label := join(names, ", ")
+        if len(names) > 3 { label = join([]string{names[0], names[1], names[2]}, ", ") + " and " + str(len(names) - 3) + " more" }
+        if ia.w != ib.w || ia.h != ib.h { issues = issue(issues, "texture_resized", label + ": " + str(ia.w) + "x" + str(ia.h) + " to " + str(ib.w) + "x" + str(ib.h)) }
+        mean, pct := texture_error(ia, ib)
+        if mean > 5.0 || pct > 5.0 { issues = issue(issues, "texture_changed", label + ": mean error " + num(mean) + "/255, " + num(pct) + "% of points off by more than 32") }
+        k = k + 1
+    }
     if new.image_count < old.image_count { issues = issue(issues, "textures", str(old.image_count) + " to " + str(new.image_count) + " images") }
 }
 
 // returns the report and the exit code: 0 clean, 2 problems, 1 unreadable
 func check(path, want) (report, code) {
-    s := load_soup(path, false)
+    s := load_soup(path, want.against != "")
     if s.err != "" {
         report = "{\"file\":" + json(path) + ",\"error\":" + json(s.err) + "}"
         code = 1
@@ -246,7 +317,7 @@ func check(path, want) (report, code) {
     // against a reference only the differences count, not the file's own state
     alone := want.against == ""
     if !alone {
-        ref := load_soup(want.against, false)
+        ref := load_soup(want.against, true)
         if ref.err != "" {
             report = "{\"file\":" + json(want.against) + ",\"error\":" + json(ref.err) + "}"
             code = 1

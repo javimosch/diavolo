@@ -103,13 +103,22 @@ with tempfile.TemporaryDirectory() as d:
     for name in ("angelo_meshopt", "gltfpack_cc", "angelo_apart", "angelo_draco"):
         path = os.path.join(data, name + ".glb")
         p = run("check", path, "--against", original)
-        expect("against " + name, p.returncode == 0 and json.loads(p.stdout)["issues"] == [], p.stdout)
+        codes = [i["code"] for i in json.loads(p.stdout)["issues"]]
+        # the lossy WebP texture is measurably different from the PNG, and says so
+        expect("against " + name, codes == (["texture_changed"] if name == "angelo_apart" else []) and p.returncode == (2 if codes else 0), p.stdout)
         out = os.path.join(d, name + ".png")
         p = run("shot", path, "-o", out, "--size", "256", "--no-labels")
         expect("shot " + name, p.returncode == 0 and "not decoded" not in p.stdout, p.stdout)
         changed = json.loads(run("diff", ref, out).stdout)["changed_pct"]
         # the WebP export is lossy: its texture really is softer than the PNG (8% of pixels move)
         expect("same picture " + name, changed < (12 if name == "angelo_apart" else 1), str(changed))
+    # the same model with only its texture changed: halved, JPEG at quality 15, inverted
+    for name, codes in (("half", ["texture_resized"]), ("jpeg", ["texture_changed"]), ("invert", ["texture_changed"])):
+        p = run("check", os.path.join(data, "tex_" + name + ".glb"), "--against", original)
+        got = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
+        expect("texture " + name, got == codes and p.returncode == 2, p.stdout)
+        if name == "invert":
+            expect("texture shared by parts is one finding", len(json.loads(p.stdout)["issues"]) == 1, p.stdout)
     p = run("check", os.path.join(data, "angelo_default.glb"), "--against", original)
     codes = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
     expect("merged export", codes == ["added_part", "missing_part"], p.stdout)
