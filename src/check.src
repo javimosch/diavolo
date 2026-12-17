@@ -367,6 +367,16 @@ func check(path, want) (report, code) {
         }
     }
     if alone {
+        i = 0
+        while i < len(s.rig_issues) {
+            issues = append(issues, s.rig_issues[i])
+            i = i + 1
+        }
+        i = 0
+        while i < len(s.rig_notes) {
+            notes = append(notes, s.rig_notes[i])
+            i = i + 1
+        }
         if want.profile != "" && !known_profile(want.profile) { return "{\"file\":" + json(path) + ",\"error\":\"unknown profile " + want.profile + " (web, mobile, desktop, unreal)\"}", 1 }
         bfound := budget_check(s, want)
         i = 0

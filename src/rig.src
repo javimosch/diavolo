@@ -1,0 +1,156 @@
+// Rig checks: what a skinned model needs to deform. Reads each skin's joints and the JOINTS_0 / WEIGHTS_0 of every
+// primitive on a node that wears the skin. Returns issues and notes as JSON items.
+
+// the root node above a node, by walking parents (parent[i] is -1 for a root)
+func top_of(parent, i) (r) {
+    r = i
+    steps := 0
+    while r >= 0 && r < len(parent) && parent[r] >= 0 && steps < 1000 {
+        r = parent[r]
+        steps = steps + 1
+    }
+}
+
+func rig_check(g, js) (issues, notes) {
+    issues = make([]string, 0)
+    notes = make([]string, 0)
+    skins := elements(field(js, ".skins"))
+    nn := len(g.nodes)
+    parent := make([]int, nn)
+    i := 0
+    while i < nn {
+        parent[i] = -1
+        i = i + 1
+    }
+    i = 0
+    while i < nn {
+        kids := ints(g.nodes[i], ".children")
+        k := 0
+        while k < len(kids) {
+            if kids[k] >= 0 && kids[k] < nn { parent[kids[k]] = i }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    // per skin: how many vertices each joint moves
+    used := make([][]int, len(skins))
+    jlists := make([][]int, len(skins))
+    si := 0
+    while si < len(skins) {
+        joints := ints(skins[si], ".joints")
+        jlists[si] = joints
+        used[si] = make([]int, len(joints))
+        label := "skin " + str(si)
+        nm := name_of(skins[si])
+        if nm != "" { label = nm }
+        if len(joints) == 0 { issues = issue(issues, "rig_bad_joint", label + ": no joints") }
+        seen := make(map[int]int)
+        roots := make(map[int]int)
+        bad := 0
+        k := 0
+        while k < len(joints) {
+            j := joints[k]
+            k = k + 1
+            if j < 0 || j >= nn || has(seen, j) {
+                bad = bad + 1
+                continue
+            }
+            seen[j] = 1
+            roots[top_of(parent, j)] = 1
+        }
+        if bad > 0 { issues = issue(issues, "rig_bad_joint", label + ": " + str(bad) + " joints are missing nodes or listed twice") }
+        if len(roots) > 1 { issues = issue(issues, "rig_disconnected", label + ": joints hang from " + str(len(roots)) + " separate roots, they need one") }
+        if field(skins[si], ".inverseBindMatrices") == "" { notes = append(notes, label + ": no inverse bind matrices (identity assumed)") }
+        notes = append(notes, label + ": " + str(len(joints)) + " joints")
+        si = si + 1
+    }
+    // primitives on skinned nodes
+    i = 0
+    while i < nn {
+        o := g.nodes[i]
+        i = i + 1
+        mi := geti(o, ".mesh", -1)
+        sk := geti(o, ".skin", -1)
+        if mi < 0 || mi >= len(g.meshes) { continue }
+        prims := elements(field(g.meshes[mi], ".primitives"))
+        p := 0
+        while p < len(prims) {
+            pr := prims[p]
+            p = p + 1
+            ja := geti(pr, ".attributes.JOINTS_0", -1)
+            wa := geti(pr, ".attributes.WEIGHTS_0", -1)
+            where := "node " + str(i - 1)
+            nm := name_of(o)
+            if nm != "" { where = nm }
+            if sk < 0 {
+                if ja >= 0 { issues = issue(issues, "rig_no_skin", where + ": has joints and weights but its node has no skin") }
+                continue
+            }
+            if sk >= len(skins) {
+                issues = issue(issues, "rig_bad_joint", where + ": skin " + str(sk) + " does not exist")
+                continue
+            }
+            if ja < 0 || wa < 0 {
+                issues = issue(issues, "rig_no_weights", where + ": wears a skin but has no JOINTS_0 and WEIGHTS_0")
+                continue
+            }
+            aj := accessor(g, ja)
+            aw := accessor(g, wa)
+            if aj.err != "" || aw.err != "" || aj.width != 4 || aw.width != 4 || aj.count != aw.count || aj.count > 2000000 {
+                issues = issue(issues, "rig_no_weights", where + ": joints and weights cannot be read")
+                continue
+            }
+            js4 := read_floats(g, aj, 4)
+            ws4 := read_floats(g, aw, 4)
+            extra := 0
+            if geti(pr, ".attributes.WEIGHTS_1", -1) >= 0 {
+                a1 := accessor(g, geti(pr, ".attributes.WEIGHTS_1", -1))
+                if a1.err == "" && a1.width == 4 && a1.count == aw.count {
+                    w1 := read_floats(g, a1, 4)
+                    v := 0
+                    while v < len(w1) {
+                        if w1[v] > 0.0001 { extra = extra + 1 }
+                        v = v + 1
+                    }
+                }
+            }
+            unweighted := 0
+            loose := 0
+            outside := 0
+            v := 0
+            nj := len(jlists[sk])
+            while v < aj.count {
+                sum := ws4[v*4] + ws4[v*4+1] + ws4[v*4+2] + ws4[v*4+3]
+                if sum < 0.000001 {
+                    unweighted = unweighted + 1
+                } else if sum < 0.99 || sum > 1.01 {
+                    loose = loose + 1
+                }
+                c := 0
+                while c < 4 {
+                    j := int(js4[v*4+c])
+                    if ws4[v*4+c] > 0.0 {
+                        if j >= nj { outside = outside + 1 } else { used[sk][j] = used[sk][j] + 1 }
+                    }
+                    c = c + 1
+                }
+                v = v + 1
+            }
+            if unweighted > 0 { issues = issue(issues, "rig_unweighted", where + ": " + str(unweighted) + " of " + str(aj.count) + " vertices have no weights, so they stay behind") }
+            if loose * 100 > aj.count { issues = issue(issues, "rig_weights_not_normalized", where + ": " + str(loose) + " of " + str(aj.count) + " vertices have weights that do not add up to 1") }
+            if outside > 0 { issues = issue(issues, "rig_bad_joint", where + ": " + str(outside) + " weights point past the skin's joints") }
+            if extra > 0 { issues = issue(issues, "rig_over_4_influences", where + ": " + str(extra) + " vertices are moved by more than 4 joints (many engines read 4)") }
+        }
+    }
+    si = 0
+    while si < len(skins) {
+        none := 0
+        k := 0
+        while k < len(used[si]) {
+            if used[si][k] == 0 { none = none + 1 }
+            k = k + 1
+        }
+        if none > 0 && len(used[si]) > 0 { notes = append(notes, "skin " + str(si) + ": " + str(none) + " of " + str(len(used[si])) + " joints move no vertex") }
+        si = si + 1
+    }
+}

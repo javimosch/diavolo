@@ -7,6 +7,8 @@ func guide() {
     println("  --no-ground skips floating and below_ground, for assets whose origin is not at the base")
     println("  mesh health: inside_out (a closed part facing inward), degenerate_tris, repeated_tris; open edges, edges shared by more than 2")
     println("  triangles and inconsistent winding go to notes[]; --closed makes open edges an issue (not_watertight)")
+    println("  rig (skins): rig_bad_joint, rig_disconnected, rig_unweighted, rig_weights_not_normalized, rig_over_4_influences,")
+    println("  rig_no_skin, rig_no_weights; joint counts and unused joints go to notes[]")
     println("  budgets: --profile web|mobile|desktop|unreal (limits for triangles, texture side, texture MB, materials, draw calls), or")
     println("  --max-tris n --max-texture px --max-texture-mb n --max-materials n --max-draw-calls n; --pow2 (unreal implies it)")
     println("  codes: budget_tris, budget_texture, budget_memory, budget_materials, budget_draw_calls, texture_not_pow2")

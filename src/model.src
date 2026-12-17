@@ -51,6 +51,9 @@ type Soup struct {
     // counts for budgets: materials in the file, triangle-list primitives drawn
     materials int
     prims int
+    // rig findings, as JSON items for check
+    rig_issues []string
+    rig_notes []string
 }
 type Named struct { name string }
 type Acc struct {
@@ -640,7 +643,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0), materials: 0, prims: 0}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0), materials: 0, prims: 0, rig_issues: make([]string, 0), rig_notes: make([]string, 0)}
 }
 
 func bad(msg) (s) {
@@ -816,6 +819,11 @@ func load_soup(path, draw) (s) {
         out.lo = box.lo
         out.hi = box.hi
         i = i + 1
+    }
+    if len(elements(field(js, ".skins"))) > 0 || contains(js, "JOINTS_0") {
+        ri, rn := rig_check(g, js)
+        out.rig_issues = ri
+        out.rig_notes = rn
     }
     s = out
 }

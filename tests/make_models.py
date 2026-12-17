@@ -103,6 +103,44 @@ def mixed():
     return model([("tree", (1, 3, 1), (0, 0, 0))], twin=True)
 
 
+def skinned(variant="ok"):
+    """a box with two joints: ok, unweighted, loose (weights not adding to 1), over4, disconnected, noweights"""
+    g, blob = model([("body", (1, 2, 1), (0, 0, 0))])
+    nv = 24
+
+    def view(data):
+        while len(blob) % 4:
+            blob.append(0)
+        g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        return len(g["bufferViews"]) - 1
+
+    blob = bytearray(blob)
+    weights = {"ok": (0.5, 0.5, 0, 0), "loose": (0.3, 0.3, 0, 0), "over4": (0.5, 0.5, 0, 0)}.get(variant, (0.5, 0.5, 0, 0))
+    j = b"".join(struct.pack("<4B", 0, 1, 0, 0) for _ in range(nv))
+    w = b"".join(struct.pack("<4f", *(((0, 0, 0, 0) if variant == "unweighted" and k < 12 else weights))) for k in range(nv))
+    attrs = g["meshes"][0]["primitives"][0]["attributes"]
+    if variant != "noweights":
+        g["accessors"].append({"bufferView": view(j), "componentType": 5121, "count": nv, "type": "VEC4"})
+        attrs["JOINTS_0"] = len(g["accessors"]) - 1
+        g["accessors"].append({"bufferView": view(w), "componentType": 5126, "count": nv, "type": "VEC4"})
+        attrs["WEIGHTS_0"] = len(g["accessors"]) - 1
+    if variant == "over4":
+        g["accessors"].append({"bufferView": view(j), "componentType": 5121, "count": nv, "type": "VEC4"})
+        attrs["JOINTS_1"] = len(g["accessors"]) - 1
+        g["accessors"].append({"bufferView": view(b"".join(struct.pack("<4f", 0.1, 0, 0, 0) for _ in range(nv))), "componentType": 5126, "count": nv, "type": "VEC4"})
+        attrs["WEIGHTS_1"] = len(g["accessors"]) - 1
+    ident = struct.pack("<16f", 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1) * 2
+    g["accessors"].append({"bufferView": view(ident), "componentType": 5126, "count": 2, "type": "MAT4"})
+    base = len(g["nodes"])
+    g["nodes"] += [{"name": "hips", "children": [] if variant == "disconnected" else [base + 1]}, {"name": "spine"}]
+    g["scenes"][0]["nodes"] += [base] + ([base + 1] if variant == "disconnected" else [])
+    g["skins"] = [{"joints": [base, base + 1], "inverseBindMatrices": len(g["accessors"]) - 1}]
+    g["nodes"][0]["skin"] = 0
+    g["buffers"][0]["byteLength"] = len(blob)
+    return g, bytes(blob)
+
+
 def only_walls(change):
     return lambda name, uv: change(uv) if name == "walls" else uv
 
@@ -140,6 +178,10 @@ def main(out):
     manifest += [{"file": f, "faults": [], "args": EXPECT} for f in ("separate.gltf", "embedded.gltf")]
     open(os.path.join(out, "mixed.glb"), "wb").write(glb(*mixed()))
     manifest.append({"file": "mixed.glb", "faults": [], "args": []})
+    for v, faults in (("ok", []), ("unweighted", ["rig_unweighted"]), ("loose", ["rig_weights_not_normalized"]), ("over4", ["rig_over_4_influences"]),
+                      ("disconnected", ["rig_disconnected"]), ("noweights", ["rig_no_weights"])):
+        open(os.path.join(out, "rig_%s.glb" % v), "wb").write(glb(*skinned(v)))
+        manifest.append({"file": "rig_%s.glb" % v, "faults": faults, "args": []})
     open(os.path.join(out, "open_box.glb"), "wb").write(glb(*house(drop=2)))
     manifest.append({"file": "open_box.glb", "faults": [], "args": []})
     json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)
