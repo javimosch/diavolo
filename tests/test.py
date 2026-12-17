@@ -147,8 +147,9 @@ with tempfile.TemporaryDirectory() as d:
     expect("batch of two files", two["files"] == 2, str(two))
     # mesh health: open edges are a note, an issue only when the caller wants closed parts
     ob = os.path.join(d, "open_box.glb")
-    r = json.loads(run("check", ob).stdout)
-    expect("open edges are a note", any("open edges" in n for n in r["notes"]), str(r["notes"]))
+    po = run("check", ob)
+    r = json.loads(po.stdout)
+    expect("open edges are a note", any("open edges" in n for n in r.get("notes", [])), po.stdout[:600] + po.stderr[:300])
     q = json.loads(run("check", ob, "--closed").stdout)
     expect("--closed makes them an issue", [i["code"] for i in q["issues"]].count("not_watertight") == 2, str(q["issues"]))
     expect("a closed part is not accused", "not_watertight" not in [i["code"] for i in json.loads(run("check", os.path.join(d, "good.glb"), "--closed").stdout)["issues"]], "good")
