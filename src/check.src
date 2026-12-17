@@ -17,6 +17,7 @@ type Want struct {
     against string
     no_ground bool
     no_texture bool
+    closed bool
 }
 
 func u32(b, at) (v) {
@@ -335,6 +336,17 @@ func check(path, want) (report, code) {
     if alone && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
     notes := s.notes
     if alone {
+        mfound, mnotes := mesh_check(s, want.closed)
+        i = 0
+        while i < len(mfound) {
+            issues = append(issues, mfound[i])
+            i = i + 1
+        }
+        i = 0
+        while i < len(mnotes) {
+            notes = append(notes, mnotes[i])
+            i = i + 1
+        }
         found, seen_notes := uv_check(s)
         i = 0
         while i < len(found) {
@@ -486,7 +498,7 @@ func check_batch(paths, want, jobs) (report, code) {
 }
 
 func check_cli(a) {
-    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false}
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false}
     i := 3
     paths := make([]string, 0)
     jobs := 4
@@ -501,6 +513,11 @@ func check_cli(a) {
             jobs = parse_int(a[i+1])
             if jobs < 1 { usage_fail("--jobs takes a number of 1 or more") }
             i = i + 2
+            continue
+        }
+        if a[i] == "--closed" {
+            want.closed = true
+            i = i + 1
             continue
         }
         if a[i] == "--no-texture" {

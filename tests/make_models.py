@@ -23,7 +23,7 @@ def box(sx, sy, sz):
     return pos, uv, idx
 
 
-def model(parts, textured=True, uv_fn=None):
+def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False):
     """parts: (name, size, translation); uv_fn(name, uv) gives the coordinates, or None for no TEXCOORD_0"""
     blob = bytearray()
     g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
@@ -43,6 +43,10 @@ def model(parts, textured=True, uv_fn=None):
 
     for name, size, at in parts:
         pos, uv, idx = box(*size)
+        if flip:
+            idx = [idx[k + o] for k in range(0, len(idx), 3) for o in (0, 2, 1)]
+        if drop:
+            idx = idx[:-3 * drop]
         p = acc(b"".join(struct.pack("<3f", *v) for v in pos), 5126, len(pos), "VEC3",
                 {"min": [min(v[i] for v in pos) for i in range(3)], "max": [max(v[i] for v in pos) for i in range(3)]})
         uv = uv_fn(name, uv) if uv_fn else uv
@@ -56,6 +60,8 @@ def model(parts, textured=True, uv_fn=None):
         g["meshes"].append({"primitives": [prim]})
         g["scenes"][0]["nodes"].append(len(g["nodes"]))
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1, "translation": list(at)})
+        if mirror:
+            g["nodes"][-1]["scale"] = [-1, 1, 1]
     if textured:
         g["images"] = [{"mimeType": "image/png", "bufferView": view(png(4, 4))}]
         g["textures"] = [{"source": 0}]
@@ -81,9 +87,9 @@ def glb(g, blob):
     return struct.pack("<III", 0x46546C67, 2, 28 + len(js) + len(blob)) + struct.pack("<II", len(js), 0x4E4F534A) + js + struct.pack("<II", len(blob), 0x004E4942) + blob
 
 
-def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof", uv_fn=None):
+def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof", uv_fn=None, **more):
     s = scale
-    return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex, uv_fn)
+    return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex, uv_fn, **more)
 
 
 def mixed():
@@ -110,7 +116,8 @@ CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("s
          ("too_big", house(scale=1.75), ["footprint", "height"]), ("detached", house(gap=0.8), ["detached_parts", "height"]),
          ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"]),
          ("uv_stretch", house(uv_fn=shrunk), ["uv_stretch"]), ("uv_degenerate", house(uv_fn=pointed), ["uv_degenerate"]),
-         ("uv_missing", house(uv_fn=absent), ["uv_missing"])]
+         ("uv_missing", house(uv_fn=absent), ["uv_missing"]),
+         ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), [])]
 
 
 def main(out):
@@ -130,6 +137,8 @@ def main(out):
     manifest += [{"file": f, "faults": [], "args": EXPECT} for f in ("separate.gltf", "embedded.gltf")]
     open(os.path.join(out, "mixed.glb"), "wb").write(glb(*mixed()))
     manifest.append({"file": "mixed.glb", "faults": [], "args": []})
+    open(os.path.join(out, "open_box.glb"), "wb").write(glb(*house(drop=2)))
+    manifest.append({"file": "open_box.glb", "faults": [], "args": []})
     json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)
 
 

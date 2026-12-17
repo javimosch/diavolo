@@ -1,0 +1,123 @@
+// Mesh health on the triangle soup, one part at a time: open edges, edges shared by more than two triangles,
+// inconsistent winding, closed parts turned inside out, collapsed and repeated triangles.
+// Vertices are matched by position on a grid of a millionth of the part's size.
+
+func vkey(ix, iy, iz) (k) {
+    k = ix * 4398046511104 + iy * 2097152 + iz
+}
+
+// the id of the vertex at world position (x, y, z), new ids in order
+func vid(ids, x, y, z, lo, grid) (id, fresh) {
+    ix := int((x - lo[0]) / grid)
+    iy := int((y - lo[1]) / grid)
+    iz := int((z - lo[2]) / grid)
+    key := vkey(ix, iy, iz)
+    fresh = false
+    if has(ids, key) {
+        id = ids[key]
+    } else {
+        id = len(ids)
+        ids[key] = id
+        fresh = true
+    }
+}
+
+// issues, notes. closed: the caller wants every part watertight
+func mesh_check(s, closed) (issues, notes) {
+    issues = make([]string, 0)
+    notes = make([]string, 0)
+    first := 0
+    p := 0
+    while p < len(s.parts) {
+        part := s.parts[p]
+        n := part.tris
+        at := first
+        first = first + n
+        p = p + 1
+        if n == 0 { continue }
+        if n > 400000 {
+            notes = append(notes, part.name + ": mesh health not checked (" + str(n) + " triangles, limit 400000)")
+            continue
+        }
+        dx := part.hi[0] - part.lo[0]
+        dy := part.hi[1] - part.lo[1]
+        dz := part.hi[2] - part.lo[2]
+        diag := sqrt(dx*dx + dy*dy + dz*dz)
+        if diag < 0.000000001 { diag = 0.000000001 }
+        grid := diag / 1000000.0
+        ids := make(map[int]int)
+        dir := make(map[int]int)
+        seen := make(map[int]int)
+        nv := 3 * n + 1
+        flat := 0
+        repeated := 0
+        vol := 0.0
+        t := at
+        while t < at + n {
+            b := t * 9
+            a3 := area3(s.pos, b)
+            va, f1 := vid(ids, s.pos[b], s.pos[b+1], s.pos[b+2], part.lo, grid)
+            vb, f2 := vid(ids, s.pos[b+3], s.pos[b+4], s.pos[b+5], part.lo, grid)
+            vc, f3 := vid(ids, s.pos[b+6], s.pos[b+7], s.pos[b+8], part.lo, grid)
+            t = t + 1
+            if va == vb || vb == vc || va == vc || a3 < diag * diag * 0.0000000000001 {
+                flat = flat + 1
+                continue
+            }
+            lo3 := va
+            hi3 := vc
+            mid := vb
+            if lo3 > mid { lo3, mid = mid, lo3 }
+            if mid > hi3 { mid, hi3 = hi3, mid }
+            if lo3 > mid { lo3, mid = mid, lo3 }
+            tk := (lo3 * 2097152 + mid) * 2097152 + hi3
+            if has(seen, tk) { repeated = repeated + 1 } else { seen[tk] = 1 }
+            dir[va * nv + vb] = dir[va * nv + vb] + 1
+            dir[vb * nv + vc] = dir[vb * nv + vc] + 1
+            dir[vc * nv + va] = dir[vc * nv + va] + 1
+            ax := s.pos[b] - part.lo[0]
+            ay := s.pos[b+1] - part.lo[1]
+            az := s.pos[b+2] - part.lo[2]
+            bx := s.pos[b+3] - part.lo[0]
+            by := s.pos[b+4] - part.lo[1]
+            bz := s.pos[b+5] - part.lo[2]
+            cx := s.pos[b+6] - part.lo[0]
+            cy := s.pos[b+7] - part.lo[1]
+            cz := s.pos[b+8] - part.lo[2]
+            vol = vol + (ax * (by*cz - bz*cy) - ay * (bx*cz - bz*cx) + az * (bx*cy - by*cx)) / 6.0
+        }
+        open := 0
+        many := 0
+        twisted := 0
+        ks := keys(dir)
+        e := 0
+        while e < len(ks) {
+            k := ks[e]
+            e = e + 1
+            u := k / nv
+            v := k - u * nv
+            c := dir[k]
+            r := 0
+            rk := v * nv + u
+            if has(dir, rk) { r = dir[rk] }
+            if c >= 2 { twisted = twisted + 1 }
+            if u < v || r == 0 {
+                total := c + r
+                if total == 1 { open = open + 1 }
+                if total > 2 { many = many + 1 }
+            }
+        }
+        solid := open == 0 && many == 0 && twisted == 0
+        what := make([]string, 0)
+        if open > 0 { what = append(what, str(open) + " open edges") }
+        if many > 0 { what = append(what, str(many) + " edges shared by more than 2 triangles") }
+        if twisted > 0 { what = append(what, str(twisted) + " edges with inconsistent winding") }
+        if flat > 0 { what = append(what, str(flat) + " collapsed triangles") }
+        if repeated > 0 { what = append(what, str(repeated) + " repeated triangles") }
+        if len(what) > 0 { notes = append(notes, part.name + ": " + join(what, ", ")) }
+        if closed && open > 0 { issues = issue(issues, "not_watertight", part.name + ": " + str(open) + " open edges") }
+        if solid && vol < 0.0 - diag * diag * diag * 0.000000001 { issues = issue(issues, "inside_out", part.name + ": closed, and its triangles face inward") }
+        if flat * 5 > n { issues = issue(issues, "degenerate_tris", part.name + ": " + str(flat) + " of " + str(n) + " triangles have no area") }
+        if repeated * 20 > n { issues = issue(issues, "repeated_tris", part.name + ": " + str(repeated) + " of " + str(n) + " triangles are drawn twice") }
+    }
+}

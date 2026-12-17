@@ -519,11 +519,16 @@ func add_primitive(s, g, pr, m, p) (out, part) {
     if mi >= 0 && mi < len(g.materials) && geti(g.materials[mi], ".pbrMetallicRoughness.baseColorTexture.index", -1) >= 0 { wants = 1 }
     got := 0
     if len(uv) > 0 { got = 1 }
+    // a mirrored node (negative determinant) turns its triangles inside out: swap two corners to keep them facing out
+    det := m[0]*(m[5]*m[10] - m[6]*m[9]) - m[1]*(m[4]*m[10] - m[6]*m[8]) + m[2]*(m[4]*m[9] - m[5]*m[8])
     t := 0
     while t + 3 <= len(idx) {
         k := 0
         while k < 3 {
-            i := idx[t+k]
+            kk := k
+            if det < 0.0 && k == 1 { kk = 2 }
+            if det < 0.0 && k == 2 { kk = 1 }
+            i := idx[t+kk]
             if i < 0 || i >= nv {
                 out.err = "vertex index out of range"
                 return out, part

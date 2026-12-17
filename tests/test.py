@@ -145,6 +145,13 @@ with tempfile.TemporaryDirectory() as d:
     expect("batch exit code", b4.returncode == (2 if br["problems"] else 1 if br["unreadable"] else 0), str(b4.returncode))
     two = json.loads(run("check", os.path.join(data, glbs[0]), os.path.join(data, glbs[1])).stdout)
     expect("batch of two files", two["files"] == 2, str(two))
+    # mesh health: open edges are a note, an issue only when the caller wants closed parts
+    ob = os.path.join(d, "open_box.glb")
+    r = json.loads(run("check", ob).stdout)
+    expect("open edges are a note", any("open edges" in n for n in r["notes"]), str(r["notes"]))
+    q = json.loads(run("check", ob, "--closed").stdout)
+    expect("--closed makes them an issue", [i["code"] for i in q["issues"]].count("not_watertight") == 2, str(q["issues"]))
+    expect("a closed part is not accused", "not_watertight" not in [i["code"] for i in json.loads(run("check", os.path.join(d, "good.glb"), "--closed").stdout)["issues"]], "good")
     # inspect: the inventory of a file
     p = run("inspect", original)
     r = json.loads(p.stdout)
