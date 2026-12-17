@@ -1,0 +1,36 @@
+---
+name: diavolo
+description: Check and look at glTF/GLB 3D models without Blender or a GPU - size, triangle count, floating or missing parts, what an export or edit changed, contact-sheet renders and image diffs. Use after generating, editing or exporting a 3D asset, before reporting it as done.
+---
+
+# diavolo
+
+One static binary (Linux x86-64). One JSON line per run.
+Exit 0 clean, 2 problems found, 1 input unreadable.
+
+## Install
+
+    curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
+
+Then run `diavolo guide`: it is the full reference for the installed version.
+
+## Use
+
+    diavolo check model.glb --height 3 --parts walls,roof --tris 5000
+    diavolo check exported.glb --against original.glb
+    # a clean check also looks at texture coordinates: uv_missing, uv_degenerate, uv_stretch.
+    # origin not at the base, or flat/vertex colours? skip those issues: --no-ground, --no-texture
+    diavolo check prop.glb --no-ground --no-texture
+    # uv outside 0..1 and reused texture area are notes, not faults (tiling and mirroring do both)
+    diavolo shot original.glb exported.glb -o sheet.png     # then look at the PNG
+    diavolo diff before.png after.png -o changes.png
+
+## Read before trusting a result
+
+- Exit 0 from `--against` means parts, triangles, size, place, image count and each part's base colour
+  texture (size and pixels, first texture only) match. Other materials are not compared; render both
+  with `shot` and `diff` them to see the picture.
+- An export that merges objects loses their names, so parts show as `missing_part`.
+  Export without merging if anything looks parts up by name.
+- Read `notes[]`: it lists what was not read as is (for example a KTX2 texture).
+- No PBR or shadows in renders, no animation, no sparse accessors.
