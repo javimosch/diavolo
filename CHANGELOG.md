@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2
+
+- `uv_degenerate` is an issue only when 95% or more of a part's textured triangles are collapsed to a point; fewer
+  is a note. In 2,300 game assets, tree leaves had 59-75% of their triangles on one texel of a colour atlas on purpose.
+
 ## 0.9.1
 
 - `uv_missing` no longer fires on a part that mixes an untextured primitive without coordinates (bark) with a textured

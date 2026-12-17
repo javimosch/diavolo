@@ -121,8 +121,9 @@ func uv_check(s) (issues, notes) {
             }
             t = t + 1
         }
-        // flat caps and hidden faces are often mapped to a point on purpose; most of a part is not
-        if flat * 2 > p.textured {
+        // flat caps, solid-colour faces and leaf cards are often mapped to one point of an atlas on purpose;
+        // a part with nearly all of its triangles there does not use its texture at all
+        if flat * 20 > p.textured * 19 {
             issues = issue(issues, "uv_degenerate", name + ": " + percent(flat, p.textured) + " of triangles have no area in the texture, so they paint one texel")
         } else if flat * 50 > p.textured {
             notes = append(notes, name + ": " + percent(flat, p.textured) + " of triangles paint a single texel (often caps or flat faces)")
