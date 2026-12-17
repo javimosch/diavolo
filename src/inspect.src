@@ -132,7 +132,7 @@ func inspect_cli(a) {
         i = i + 1
     }
     s := load_soup(path, false)
-    sizes := s.sizes
+    sizes := s.dims
     ij := make([]string, 0)
     i = 0
     while i < len(images) {

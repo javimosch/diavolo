@@ -46,6 +46,8 @@ type Soup struct {
     quantized bool
     // "WxH" of every image, decoded or not
     sizes []string
+    // per image, in file order, "WxH" or "" when the header cannot be read (filled whether or not images are drawn)
+    dims []string
 }
 type Named struct { name string }
 type Acc struct {
@@ -629,7 +631,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0)}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0)}
 }
 
 func bad(msg) (s) {
@@ -680,6 +682,23 @@ func unpack_views(g) (out) {
 }
 
 // draw decides whether textures are decoded
+// the bytes of one image: a file next to the model, or a slice of a buffer
+func image_data(g, path, img) (data) {
+    data = bytes("")
+    uri := uri_of(img)
+    if uri != "" {
+        data = load_uri(path, uri)
+    } else {
+        vi := geti(img, ".bufferView", -1)
+        if vi >= 0 && vi < len(g.views) {
+            bi := geti(g.views[vi], ".buffer", -1)
+            off := geti(g.views[vi], ".byteOffset", 0)
+            n := geti(g.views[vi], ".byteLength", 0)
+            if g.unpacked[vi] == -1 && bi >= 0 && bi < len(g.bufs) && off >= 0 && n > 0 && off + n <= len(g.bufs[bi]) { data = bytes_sub(g.bufs[bi], off, off + n) }
+        }
+    }
+}
+
 func load_soup(path, draw) (s) {
     b := read_file_bytes(path)
     if len(b) == 0 { return bad("cannot read the file") }
@@ -731,22 +750,22 @@ func load_soup(path, draw) (s) {
         m = m + 1
     }
     k := 0
+    while !draw && k < len(images) {
+        dd := image_data(g, path, images[k])
+        dw, dh := image_size(dd)
+        dim := ""
+        if dw > 0 { dim = str(dw) + "x" + str(dh) }
+        out.dims = append(out.dims, dim)
+        k = k + 1
+    }
+    k = 0
     while draw && k < len(images) {
-        uri := uri_of(images[k])
-        data := bytes("")
-        if uri != "" {
-            data = load_uri(path, uri)
-        } else {
-            vi := geti(images[k], ".bufferView", -1)
-            if vi >= 0 && vi < len(g.views) {
-                bi := geti(g.views[vi], ".buffer", -1)
-                off := geti(g.views[vi], ".byteOffset", 0)
-                n := geti(g.views[vi], ".byteLength", 0)
-                if g.unpacked[vi] == -1 && bi >= 0 && bi < len(g.bufs) && off >= 0 && n > 0 && off + n <= len(g.bufs[bi]) { data = bytes_sub(g.bufs[bi], off, off + n) }
-            }
-        }
+        data := image_data(g, path, images[k])
         iw, ih := image_size(data)
         if iw > 0 { out.sizes = append(out.sizes, str(iw) + "x" + str(ih)) }
+        dim2 := ""
+        if iw > 0 { dim2 = str(iw) + "x" + str(ih) }
+        out.dims = append(out.dims, dim2)
         im := no_img()
         if used[k] == 1 { im = decode_image(data) }
         if used[k] == 0 && iw > 0 {
