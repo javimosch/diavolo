@@ -23,7 +23,7 @@ def box(sx, sy, sz):
     return pos, uv, idx
 
 
-def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False):
+def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, twin=False):
     """parts: (name, size, translation); uv_fn(name, uv) gives the coordinates, or None for no TEXCOORD_0"""
     blob = bytearray()
     g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
@@ -57,7 +57,13 @@ def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False):
         prim = {"attributes": i_attrs, "indices": i}
         if textured:
             prim["material"] = 0
-        g["meshes"].append({"primitives": [prim]})
+        prims = [prim]
+        if twin:
+            # a second primitive on a shifted copy, as bark and leaves share a mesh
+            q = acc(b"".join(struct.pack("<3f", v[0] + 0.5, v[1], v[2]) for v in pos), 5126, len(pos), "VEC3",
+                    {"min": [min(v[i] for v in pos) + (0.5 if i == 0 else 0) for i in range(3)], "max": [max(v[i] for v in pos) + (0.5 if i == 0 else 0) for i in range(3)]})
+            prims.append({"attributes": {"POSITION": q}, "indices": i})
+        g["meshes"].append({"primitives": prims})
         g["scenes"][0]["nodes"].append(len(g["nodes"]))
         g["nodes"].append({"name": name, "mesh": len(g["meshes"]) - 1, "translation": list(at)})
         if mirror:
@@ -93,12 +99,8 @@ def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof", uv_fn=None, **mor
 
 
 def mixed():
-    """one part, two primitives: bark with no texture and no coordinates, leaves with both"""
-    g, blob = model([("tree", (1, 3, 1), (0, 0, 0))])
-    first = g["meshes"][0]["primitives"][0]
-    leaves = {"attributes": dict(first["attributes"]), "indices": first["indices"], "material": 0}
-    g["meshes"][0]["primitives"] = [{"attributes": {"POSITION": first["attributes"]["POSITION"]}, "indices": first["indices"]}, leaves]
-    return g, blob
+    """one part, two primitives: leaves with a texture and coordinates, and bark (a shifted copy) with neither"""
+    return model([("tree", (1, 3, 1), (0, 0, 0))], twin=True)
 
 
 def only_walls(change):
