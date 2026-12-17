@@ -153,7 +153,7 @@ with tempfile.TemporaryDirectory() as d:
     pq = run("check", ob, "--closed")
     q = json.loads(pq.stdout)
     expect("--closed makes them an issue", [i["code"] for i in q.get("issues", [])].count("not_watertight") == 2, pq.stdout[:600] + pq.stderr[:300])
-    pg = run("check", os.path.join(d, "good.glb"), "--closed")
+    pg = run("check", os.path.join(d, "mirrored.glb"), "--closed")
     expect("a closed part is not accused", "not_watertight" not in [i["code"] for i in json.loads(pg.stdout).get("issues", [])] and "issues" in json.loads(pg.stdout), pg.stdout[:600] + pg.stderr[:300])
     # inspect: the inventory of a file
     p = run("inspect", original)
