@@ -150,8 +150,9 @@ with tempfile.TemporaryDirectory() as d:
     po = run("check", ob)
     r = json.loads(po.stdout)
     expect("open edges are a note", any("open edges" in n for n in r.get("notes", [])), po.stdout[:600] + po.stderr[:300])
-    q = json.loads(run("check", ob, "--closed").stdout)
-    expect("--closed makes them an issue", [i["code"] for i in q["issues"]].count("not_watertight") == 2, str(q["issues"]))
+    pq = run("check", ob, "--closed")
+    q = json.loads(pq.stdout)
+    expect("--closed makes them an issue", [i["code"] for i in q.get("issues", [])].count("not_watertight") == 2, pq.stdout[:600] + pq.stderr[:300])
     expect("a closed part is not accused", "not_watertight" not in [i["code"] for i in json.loads(run("check", os.path.join(d, "good.glb"), "--closed").stdout)["issues"]], "good")
     # inspect: the inventory of a file
     p = run("inspect", original)
