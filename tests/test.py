@@ -85,6 +85,22 @@ with tempfile.TemporaryDirectory() as d:
                  ["fix", os.path.join(d, "good.glb"), "-o", fx + ".gltf"], ["fix", os.path.join(d, "good.glb"), "-o", fx, "--origin", "left"]):
         p = run(*args)
         expect("fix refuses " + " ".join(args[2:]), p.returncode == 1 and "error" in p.stdout, p.stdout)
+    # budgets
+    good = os.path.join(d, "good.glb")
+    for prof in ("web", "mobile", "desktop", "unreal"):
+        p = run("check", good, "--profile", prof)
+        expect("profile " + prof + " accepts a small model", p.returncode == 0, p.stdout[:400])
+    for flag, val, code in (("--max-tris", "10", "budget_tris"), ("--max-texture", "2", "budget_texture"), ("--max-draw-calls", "1", "budget_draw_calls")):
+        p = run("check", good, flag, val)
+        expect(flag + " " + code, code in [i["code"] for i in json.loads(p.stdout)["issues"]] and p.returncode == 2, p.stdout[:400])
+    p = run("check", os.path.join(d, "npot.glb"), "--pow2")
+    expect("pow2 finds a 5x3 texture", "texture_not_pow2" in [i["code"] for i in json.loads(p.stdout)["issues"]], p.stdout[:400])
+    p = run("check", os.path.join(d, "npot.glb"), "--profile", "unreal")
+    expect("unreal wants power-of-two textures", "texture_not_pow2" in [i["code"] for i in json.loads(p.stdout)["issues"]], p.stdout[:400])
+    p = run("check", os.path.join(d, "npot.glb"), "--profile", "web")
+    expect("web does not", "texture_not_pow2" not in [i["code"] for i in json.loads(p.stdout)["issues"]], p.stdout[:400])
+    p = run("check", good, "--profile", "nope")
+    expect("unknown profile", p.returncode == 1 and "unknown profile" in p.stdout, p.stdout[:300])
     scene = os.path.join(d, "s.json")
     json.dump({"size": [20, 20], "objects": [{"id": "a", "at": [1, 1], "size": [3, 3]}, {"id": "b", "at": [2, 2], "size": [3, 3]}]}, open(scene, "w"))
     p = run("scene", scene)

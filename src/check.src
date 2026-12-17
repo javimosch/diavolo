@@ -18,6 +18,13 @@ type Want struct {
     no_ground bool
     no_texture bool
     closed bool
+    profile string
+    max_tris int
+    max_texture int
+    max_mb int
+    max_materials int
+    max_prims int
+    pow2 bool
 }
 
 func u32(b, at) (v) {
@@ -359,6 +366,15 @@ func check(path, want) (report, code) {
             i = i + 1
         }
     }
+    if alone {
+        if want.profile != "" && !known_profile(want.profile) { return "{\"file\":" + json(path) + ",\"error\":\"unknown profile " + want.profile + " (web, mobile, desktop, unreal)\"}", 1 }
+        bfound := budget_check(s, want)
+        i = 0
+        while i < len(bfound) {
+            issues = append(issues, bfound[i])
+            i = i + 1
+        }
+    }
     if alone && !want.no_texture && !textured { issues = issue(issues, "no_texture", "no image in the file") }
     if want.height > 0.0 && off(hi[1], want.height, 0.15) { issues = issue(issues, "height", num(hi[1]) + " m, expected " + num(want.height)) }
     if want.width > 0.0 {
@@ -498,7 +514,7 @@ func check_batch(paths, want, jobs) (report, code) {
 }
 
 func check_cli(a) {
-    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false}
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false, profile: "", max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
     i := 3
     paths := make([]string, 0)
     jobs := 4
@@ -513,6 +529,11 @@ func check_cli(a) {
             jobs = parse_int(a[i+1])
             if jobs < 1 { usage_fail("--jobs takes a number of 1 or more") }
             i = i + 2
+            continue
+        }
+        if a[i] == "--pow2" {
+            want.pow2 = true
+            i = i + 1
             continue
         }
         if a[i] == "--closed" {
@@ -553,6 +574,30 @@ func check_cli(a) {
         }
         if a[i] == "--against" {
             want.against = a[i+1]
+            known = true
+        }
+        if a[i] == "--profile" {
+            want.profile = a[i+1]
+            known = true
+        }
+        if a[i] == "--max-tris" {
+            want.max_tris = parse_int(a[i+1])
+            known = true
+        }
+        if a[i] == "--max-texture" {
+            want.max_texture = parse_int(a[i+1])
+            known = true
+        }
+        if a[i] == "--max-texture-mb" {
+            want.max_mb = parse_int(a[i+1])
+            known = true
+        }
+        if a[i] == "--max-materials" {
+            want.max_materials = parse_int(a[i+1])
+            known = true
+        }
+        if a[i] == "--max-draw-calls" {
+            want.max_prims = parse_int(a[i+1])
             known = true
         }
         if !known { usage_fail("unknown option " + a[i]) }

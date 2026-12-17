@@ -23,7 +23,7 @@ def box(sx, sy, sz):
     return pos, uv, idx
 
 
-def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, twin=False):
+def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, twin=False, tex_size=(4, 4)):
     """parts: (name, size, translation); uv_fn(name, uv) gives the coordinates, or None for no TEXCOORD_0"""
     blob = bytearray()
     g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
@@ -69,7 +69,7 @@ def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, tw
         if mirror:
             g["nodes"][-1]["scale"] = [-1, 1, 1]
     if textured:
-        g["images"] = [{"mimeType": "image/png", "bufferView": view(png(4, 4))}]
+        g["images"] = [{"mimeType": "image/png", "bufferView": view(png(*tex_size))}]
         g["textures"] = [{"source": 0}]
         g["materials"] = [{"pbrMetallicRoughness": {"baseColorTexture": {"index": 0}}}]
     g["buffers"] = [{"byteLength": len(blob)}]
@@ -119,7 +119,8 @@ CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("s
          ("part_missing", house(roof="lid"), ["missing_part"]), ("untextured", house(tex=False), ["no_texture"]),
          ("uv_stretch", house(uv_fn=shrunk), ["uv_stretch"]), ("uv_degenerate", house(uv_fn=pointed), ["uv_degenerate"]),
          ("uv_missing", house(uv_fn=absent), ["uv_missing"]),
-         ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), [])]
+         ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), []),
+         ("npot", house(tex_size=(5, 3)), [])]
 
 
 def main(out):

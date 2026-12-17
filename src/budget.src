@@ -1,0 +1,76 @@
+// Budgets: what an engine or a device can take. A profile sets the defaults; every limit can also be given alone.
+//   web      small downloads and weak GPUs          mobile   phones and standalone headsets
+//   desktop  Godot, Unity and similar                unreal   desktop, and textures a power of two on each side
+
+func known_profile(p) (yes) {
+    yes = p == "web" || p == "mobile" || p == "desktop" || p == "unreal"
+}
+
+// tris, texture side, texture MB (RGBA8 with mips), materials, draw calls
+func profile_limits(p) (tris, side, mb, mats, calls) {
+    tris = 0
+    side = 0
+    mb = 0
+    mats = 0
+    calls = 0
+    if p == "web" {
+        tris = 100000
+        side = 2048
+        mb = 64
+        mats = 16
+        calls = 64
+    }
+    if p == "mobile" {
+        tris = 50000
+        side = 1024
+        mb = 32
+        mats = 8
+        calls = 32
+    }
+    if p == "desktop" || p == "unreal" {
+        tris = 500000
+        side = 4096
+        mb = 256
+        mats = 64
+        calls = 256
+    }
+}
+
+func is_pow2(n) (yes) {
+    yes = n > 0
+    m := n
+    while m > 1 && yes {
+        if m % 2 != 0 { yes = false }
+        m = m / 2
+    }
+}
+
+func budget_check(s, want) (issues) {
+    issues = make([]string, 0)
+    tris, side, mb, mats, calls := profile_limits(want.profile)
+    if want.max_tris > 0 { tris = want.max_tris }
+    if want.max_texture > 0 { side = want.max_texture }
+    if want.max_mb > 0 { mb = want.max_mb }
+    if want.max_materials > 0 { mats = want.max_materials }
+    if want.max_prims > 0 { calls = want.max_prims }
+    pow2 := want.pow2 || want.profile == "unreal"
+    label := ""
+    if want.profile != "" { label = " (" + want.profile + ")" }
+    n := len(s.pos) / 9
+    if tris > 0 && n > tris { issues = issue(issues, "budget_tris", str(n) + " triangles, limit " + str(tris) + label) }
+    if mats > 0 && s.materials > mats { issues = issue(issues, "budget_materials", str(s.materials) + " materials, limit " + str(mats) + label) }
+    if calls > 0 && s.prims > calls { issues = issue(issues, "budget_draw_calls", str(s.prims) + " primitives, limit " + str(calls) + label) }
+    bytes_total := 0.0
+    i := 0
+    while i < len(s.dims) {
+        wh := split(s.dims[i], "x")
+        i = i + 1
+        if len(wh) != 2 { continue }
+        w := parse_int(wh[0])
+        h := parse_int(wh[1])
+        bytes_total = bytes_total + float(w) * float(h) * 4.0 * 4.0 / 3.0
+        if side > 0 && (w > side || h > side) { issues = issue(issues, "budget_texture", "image " + str(i - 1) + " is " + str(w) + "x" + str(h) + ", limit " + str(side) + label) }
+        if pow2 && (!is_pow2(w) || !is_pow2(h)) { issues = issue(issues, "texture_not_pow2", "image " + str(i - 1) + " is " + str(w) + "x" + str(h)) }
+    }
+    if mb > 0 && bytes_total > float(mb) * 1048576.0 { issues = issue(issues, "budget_memory", num(bytes_total / 1048576.0) + " MB of textures (RGBA8 with mips), limit " + str(mb) + label) }
+}

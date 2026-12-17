@@ -48,6 +48,9 @@ type Soup struct {
     sizes []string
     // per image, in file order, "WxH" or "" when the header cannot be read (filled whether or not images are drawn)
     dims []string
+    // counts for budgets: materials in the file, triangle-list primitives drawn
+    materials int
+    prims int
 }
 type Named struct { name string }
 type Acc struct {
@@ -474,6 +477,7 @@ func plain_primitive(g, pr) (p3, uv, vc, idx, err) {
 func add_primitive(s, g, pr, m, p) (out, part) {
     out = s
     part = p
+    out.prims = out.prims + 1
     if geti(pr, ".mode", 4) != 4 {
         out.notes = append(out.notes, "skipped a primitive that is not a triangle list")
         return out, part
@@ -636,7 +640,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0)}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0), materials: 0, prims: 0}
 }
 
 func bad(msg) (s) {
@@ -731,6 +735,7 @@ func load_soup(path, draw) (s) {
     out.quantized = contains(required, "KHR_mesh_quantization")
     images := elements(field(js, ".images"))
     out.image_count = len(images)
+    out.materials = len(g.materials)
     buffers := elements(field(js, ".buffers"))
     i := 0
     while i < len(buffers) {
