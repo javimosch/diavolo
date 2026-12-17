@@ -68,6 +68,10 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 
 ## check
 
+`diavolo inspect model.glb` prints what is in a file (counts, meshes and their attributes, materials, images with sizes,
+skins, animations, morph targets). `check` also reports mesh health: `inside_out`, `degenerate_tris`, `repeated_tris`, and
+with `--closed` `not_watertight`.
+
 `diavolo check props/` (a folder, or several files; `--jobs n`) checks them all in parallel and prints one summary plus the
 files that have a problem.
 

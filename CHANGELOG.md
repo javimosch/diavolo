@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.12.0
+
+- `diavolo inspect model.glb`: what is in the file, read from its JSON: format, generator, extensions, counts, meshes
+  (attributes, morph targets and their names), materials (alpha mode, double sided, unlit, factors, which maps),
+  images (size, type), skins (joints), animations (length), triangle count and size.
+- Mesh health in `check`: `inside_out` (a closed part whose triangles face inward), `degenerate_tris` (a fifth or more
+  of a part has no area), `repeated_tris` (5% or more drawn twice). Open edges, edges shared by more than two triangles
+  and inconsistent winding are notes; `--closed` makes open edges an issue (`not_watertight`).
+- A mirrored node (negative scale) now keeps its triangles facing out, so it draws and measures right.
+
 ## 0.11.0
 
 - `check` takes a folder or several files: `diavolo check props/ [--jobs n]` (4 workers by default). One JSON summary

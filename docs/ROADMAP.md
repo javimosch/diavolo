@@ -22,7 +22,7 @@ Status: `done` (with the version), `next`, or `later`.
 | # | Capability (Angelo has it as ...) | diavolo | Status |
 |---|---|---|---|
 | 1 | Read glTF/GLB, meshopt, quantized, Draco, PNG/JPEG/WebP | `check`, `shot`, `render` | done 0.5 |
-| 2 | Inventory of a file: nodes, meshes, materials, textures, skins, animations, morph targets, extensions | `inspect` | next |
+| 2 | Inventory of a file: nodes, meshes, materials, textures, skins, animations, morph targets, extensions | `inspect` | done 0.12 |
 | 3 | Size, height, footprint, ground contact | `check` | done 0.1 |
 | 4 | Expected parts by name, triangle budget | `check --parts --tris` | done 0.1 |
 | 5 | Detached parts | `check` | done 0.1 |
@@ -34,9 +34,9 @@ Status: `done` (with the version), `next`, or `later`.
 | 11 | UV inspection: islands too close for the padding, mirrored faces | `check` | next |
 | 12 | Texture budgets: size, power of two, format, memory | `check --profile` | next |
 | 13 | Texture sanity: blank or flat maps, a normal map that is flat, missing maps | `check` | later |
-| 14 | Material read-out: alpha mode, double sided, unlit, PBR values | `inspect`, `check` | next |
-| 15 | Volume checks: watertight, holes, flipped normals, inside-out (negative scale) | `check` | next |
-| 16 | Degenerate and duplicate geometry, loose vertices, non-finite numbers | `check` | next |
+| 14 | Material read-out: alpha mode, double sided, unlit, PBR values | `inspect`, `check` | done 0.12 |
+| 15 | Volume checks: watertight, holes, flipped normals, inside-out (negative scale) | `check` | done 0.12 |
+| 16 | Degenerate and duplicate geometry, loose vertices, non-finite numbers | `check` | done 0.12 |
 | 17 | Gap or overlap between two parts | `check --parts-gap` | later |
 | 18 | Cross-section through a mesh | `section` | later |
 | 19 | Silhouette audit across views, and against a reference | `silhouette` | next |
@@ -72,3 +72,4 @@ Updated with each release.
 | Version | Done | In scope | Share |
 |---|---|---|---|
 | 0.11.0 | 10 | 31 | 32% |
+| 0.12.0 | 14 | 31 | 45% |
