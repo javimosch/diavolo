@@ -64,13 +64,20 @@ func mesh_check(s, closed) (issues, notes) {
                 flat = flat + 1
                 continue
             }
-            lo3 := va
-            hi3 := vc
-            mid := vb
-            if lo3 > mid { lo3, mid = mid, lo3 }
-            if mid > hi3 { mid, hi3 = hi3, mid }
-            if lo3 > mid { lo3, mid = mid, lo3 }
-            tk := (lo3 * 2097152 + mid) * 2097152 + hi3
+            // the same triangle with the same facing; the same corners facing the other way is a double-sided card
+            fa := va
+            fb := vb
+            fc := vc
+            if vb < fa && vb <= vc {
+                fa = vb
+                fb = vc
+                fc = va
+            } else if vc < fa && vc < vb {
+                fa = vc
+                fb = va
+                fc = vb
+            }
+            tk := (fa * 2097152 + fb) * 2097152 + fc
             if has(seen, tk) { repeated = repeated + 1 } else { seen[tk] = 1 }
             dir[va * nv + vb] = dir[va * nv + vb] + 1
             dir[vb * nv + vc] = dir[vb * nv + vc] + 1
@@ -117,7 +124,7 @@ func mesh_check(s, closed) (issues, notes) {
         if len(what) > 0 { notes = append(notes, part.name + ": " + join(what, ", ")) }
         if closed && open > 0 { issues = issue(issues, "not_watertight", part.name + ": " + str(open) + " open edges") }
         if solid && vol < 0.0 - diag * diag * diag * 0.000000001 { issues = issue(issues, "inside_out", part.name + ": closed, and its triangles face inward") }
-        if flat * 5 > n { issues = issue(issues, "degenerate_tris", part.name + ": " + str(flat) + " of " + str(n) + " triangles have no area") }
+        if flat * 2 > n { issues = issue(issues, "degenerate_tris", part.name + ": " + str(flat) + " of " + str(n) + " triangles have no area") }
         if repeated * 20 > n { issues = issue(issues, "repeated_tris", part.name + ": " + str(repeated) + " of " + str(n) + " triangles are drawn twice") }
     }
 }

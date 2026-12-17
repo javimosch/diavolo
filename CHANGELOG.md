@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.1
+
+- `repeated_tris` counts a triangle drawn twice with the same facing; the same corners facing the other way (a
+  double-sided card) are fine. `degenerate_tris` is an issue at half a part or more; fewer is a note. Found by running 0.12.0
+  on 2,437 game assets (48 `repeated_tris` hits, mostly double-sided cards).
+
 ## 0.12.0
 
 - `diavolo inspect model.glb`: what is in the file, read from its JSON: format, generator, extensions, counts, meshes
