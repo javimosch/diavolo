@@ -396,8 +396,10 @@ type Res struct {
 func batch_worker(jobs, paths, want, out) {
     for k := range jobs {
         i := parse_int(k)
-        report, code := check(paths[i], want)
-        out <- Res{i: i, report: report, code: code}
+        arena {
+            report, code := check(paths[i], want)
+            out <- Res{i: i, report: report, code: code}
+        }
     }
 }
 
