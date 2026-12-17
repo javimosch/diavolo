@@ -12,6 +12,8 @@ Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` f
 
 Commands:
 
+- `diavolo fix in.glb -o out.glb [--origin base|center|none] [--height m|--scale f]`: origin and scale, one wrapper node
+- `diavolo check model.glb --profile web|mobile|desktop|unreal`: budgets; skinned models also get rig checks
 - `diavolo inspect model.glb`: inventory of the file (counts, meshes, materials, images, skins, animations)
 - `diavolo check folder/ [--jobs n]`: the same for many files, one summary and the files with problems
 - `diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n] [--no-ground] [--no-texture]`: size, lowest point, triangles, parts, texture coordinates, issues

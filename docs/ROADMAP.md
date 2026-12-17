@@ -32,7 +32,7 @@ Status: `done` (with the version), `next`, or `later`.
 | 9 | Compare an edit or export against its original (parts, size, textures) | `check --against` | done 0.4, 0.8 |
 | 10 | UV inspection: missing, degenerate, stretch, outside tile, overlap | `check` | done 0.9 |
 | 11 | UV inspection: islands too close for the padding, mirrored faces | `check` | next |
-| 12 | Texture budgets: size, power of two, format, memory | `check --profile` | next |
+| 12 | Texture budgets: size, power of two, format, memory | `check --profile` | done 0.13 |
 | 13 | Texture sanity: blank or flat maps, a normal map that is flat, missing maps | `check` | later |
 | 14 | Material read-out: alpha mode, double sided, unlit, PBR values | `inspect`, `check` | done 0.12 |
 | 15 | Volume checks: watertight, holes, flipped normals, inside-out (negative scale) | `check` | done 0.12 |
@@ -40,12 +40,12 @@ Status: `done` (with the version), `next`, or `later`.
 | 17 | Gap or overlap between two parts | `check --parts-gap` | later |
 | 18 | Cross-section through a mesh | `section` | later |
 | 19 | Silhouette audit across views, and against a reference | `silhouette` | next |
-| 20 | Rig check: joints, hierarchy, weights add to 1, at most 4 influences, unweighted vertices | `check` | next |
+| 20 | Rig check: joints, hierarchy, weights add to 1, at most 4 influences, unweighted vertices | `check` | done 0.13 |
 | 21 | Humanoid rig bone names mapped to a standard skeleton | `check --rig humanoid` | later |
 | 22 | Animation read: clips, length, channels, bad keys, loop pop | `inspect`, `check` | later |
 | 23 | Morph targets: count, names, the 52 ARKit face shapes | `check --morphs arkit` | later |
-| 24 | Engine export read-back with budgets: web, Godot, Unity, Unreal profiles | `check --profile` | next |
-| 25 | Fix origin and scale: put the origin at the base or centre, scale to a height | `fix` | next |
+| 24 | Engine export read-back with budgets: web, Godot, Unity, Unreal profiles | `check --profile` | done 0.13 |
+| 25 | Fix origin and scale: put the origin at the base or centre, scale to a height | `fix` | done 0.13 |
 | 26 | Weld duplicate vertices, drop unused data | `fix` | later |
 | 27 | Convert: .gltf to .glb and back, resize textures | `convert` | later |
 | 28 | LOD set check: each level smaller, same footprint | `check --lods` | later |
@@ -73,3 +73,4 @@ Updated with each release.
 |---|---|---|---|
 | 0.11.0 | 10 | 31 | 32% |
 | 0.12.0 | 14 | 31 | 45% |
+| 0.13.0 | 18 | 31 | 58% |

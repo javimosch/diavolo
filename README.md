@@ -68,6 +68,10 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 
 ## check
 
+`diavolo fix in.glb -o out.glb --origin base --height 3` puts the origin at the base and scales to a height (one wrapper
+node, nothing else changes). `check --profile web|mobile|desktop|unreal` (or `--max-tris`, `--max-texture`, ...) adds budgets
+for triangles, texture size and memory, materials and draw calls; skinned models get rig checks.
+
 `diavolo inspect model.glb` prints what is in a file (counts, meshes and their attributes, materials, images with sizes,
 skins, animations, morph targets). `check` also reports mesh health: `inside_out`, `degenerate_tris`, `repeated_tris`, and
 with `--closed` `not_watertight`.

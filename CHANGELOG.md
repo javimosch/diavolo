@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.13.0
+
+- `diavolo fix in.glb -o out.glb [--origin base|center|none] [--height m | --scale f]`: puts the origin at the base
+  (middle of the footprint, lowest point at 0) or the centre and scales to a height, by wrapping the scene's roots in
+  one new node. Geometry, textures and everything else stay as they are. The written file is read back and the report
+  gives the size before and after.
+- Budgets in `check`: `--profile web|mobile|desktop|unreal`, or single limits `--max-tris`, `--max-texture`,
+  `--max-texture-mb`, `--max-materials`, `--max-draw-calls`, and `--pow2`. Codes: `budget_tris`, `budget_texture`,
+  `budget_memory`, `budget_materials`, `budget_draw_calls`, `texture_not_pow2`.
+- Rig checks in `check` for skinned models: `rig_bad_joint`, `rig_disconnected`, `rig_unweighted`,
+  `rig_weights_not_normalized`, `rig_over_4_influences`, `rig_no_skin`, `rig_no_weights`; joint counts and joints that
+  move no vertex are notes.
+
 ## 0.12.1
 
 - `repeated_tris` counts a triangle drawn twice with the same facing; the same corners facing the other way (a
