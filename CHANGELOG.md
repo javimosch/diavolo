@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.1
+
+- `check --no-texture` skips `no_texture`, for models with flat or vertex colours (41% of 2,300 game assets).
+
 ## 0.10.0
 
 - `check --no-ground` skips `floating` and `below_ground`, for assets whose origin is not at the base (about half

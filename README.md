@@ -69,6 +69,7 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 ## check
 
 `--no-ground` skips `floating` and `below_ground` when the model's origin is not at its base.
+`--no-texture` skips `no_texture` for models that use flat or vertex colours.
 
 Size, lowest point, triangle count, textures, part names, and problems:
 `floating`, `below_ground`, `detached_parts`, `no_texture`, texture coordinates

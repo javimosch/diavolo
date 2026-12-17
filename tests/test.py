@@ -31,6 +31,9 @@ with tempfile.TemporaryDirectory() as d:
         if c["file"].startswith(("floating", "sunk")):
             q = json.loads(run("check", path, "--no-ground", *c["args"]).stdout)
             expect("no-ground " + c["file"], not [i for i in q["issues"] if i["code"] in ("floating", "below_ground")], str(q))
+        if c["file"].startswith("good"):
+            q = json.loads(run("check", path, "--no-texture", *c["args"]).stdout)
+            expect("no-texture " + c["file"], not [i for i in q["issues"] if i["code"] == "no_texture"], str(q))
         expect("exit " + c["file"], p.returncode == (2 if c["faults"] else 0), str(p.returncode))
         out = os.path.join(d, "o.png")
         p = run("shot", path, "-o", out, "--size", "96")
