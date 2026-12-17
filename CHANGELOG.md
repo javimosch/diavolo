@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.1
+
+- `uv_missing` no longer fires on a part that mixes an untextured primitive without coordinates (bark) with a textured
+  one (leaves): only triangles that wear a texture count. `uv_degenerate` is an issue only when over half of the
+  part's triangles are collapsed; a few (caps, flat faces) are a note. Found by running 0.9.0 on 2,433 game assets.
+
 ## 0.9.0
 
 - `check` looks at texture coordinates of parts with a base colour texture: `uv_missing`, `uv_degenerate` and

@@ -86,6 +86,15 @@ def house(lift=0.0, scale=1.0, tex=True, gap=0.0, roof="roof", uv_fn=None):
     return model([("walls", (6 * s, 3 * s, 5 * s), (0, lift, 0)), (roof, (6 * s, 1 * s, 5 * s), (0, lift + 3 * s + gap, 0))], tex, uv_fn)
 
 
+def mixed():
+    """one part, two primitives: bark with no texture and no coordinates, leaves with both"""
+    g, blob = model([("tree", (1, 3, 1), (0, 0, 0))])
+    first = g["meshes"][0]["primitives"][0]
+    leaves = {"attributes": dict(first["attributes"]), "indices": first["indices"], "material": 0}
+    g["meshes"][0]["primitives"] = [{"attributes": {"POSITION": first["attributes"]["POSITION"]}, "indices": first["indices"]}, leaves]
+    return g, blob
+
+
 def only_walls(change):
     return lambda name, uv: change(uv) if name == "walls" else uv
 
@@ -119,6 +128,8 @@ def main(out):
     g["buffers"][0]["uri"] = "data:application/octet-stream;base64," + base64.b64encode(blob).decode()
     json.dump(g, open(os.path.join(out, "embedded.gltf"), "w"))
     manifest += [{"file": f, "faults": [], "args": EXPECT} for f in ("separate.gltf", "embedded.gltf")]
+    open(os.path.join(out, "mixed.glb"), "wb").write(glb(*mixed()))
+    manifest.append({"file": "mixed.glb", "faults": [], "args": []})
     json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)
 
 

@@ -32,6 +32,7 @@ func covered_twice(s, first, n) (cells, twice) {
     grid := make([]int, 16384)
     t := first
     while t < first + n {
+        if s.wears[t] == 0 { t = t + 1; continue }
         u := []float{s.uv[t*6], s.uv[t*6+1], s.uv[t*6+2], s.uv[t*6+3], s.uv[t*6+4], s.uv[t*6+5]}
         t = t + 1
         inside := true
@@ -83,10 +84,11 @@ func uv_check(s) (issues, notes) {
         first := at
         at = at + p.tris
         if p.textured == 0 || p.tris == 0 { continue }
+        // only the triangles that wear the texture are looked at when the part mixes materials
         name := p.name
         if name == "" { name = "(unnamed)" }
-        if p.with_uv < p.tris {
-            issues = issue(issues, "uv_missing", name + ": has a texture, but " + str(p.tris - p.with_uv) + " of " + str(p.tris) + " triangles have no texture coordinates")
+        if p.with_uv < p.textured {
+            issues = issue(issues, "uv_missing", name + ": " + str(p.textured - p.with_uv) + " of " + str(p.textured) + " textured triangles have no texture coordinates")
             continue
         }
         // texel density: the square root of texture area over surface area, in log
@@ -98,6 +100,7 @@ func uv_check(s) (issues, notes) {
         outside := 0
         t := 0
         while t < p.tris {
+            if s.wears[first + t] == 0 { t = t + 1; continue }
             a3 := area3(s.pos, (first + t) * 9)
             a2 := area2(s.uv, (first + t) * 6)
             k := 0
@@ -118,7 +121,12 @@ func uv_check(s) (issues, notes) {
             }
             t = t + 1
         }
-        if flat * 50 > p.tris { issues = issue(issues, "uv_degenerate", name + ": " + percent(flat, p.tris) + " of triangles have no area in the texture, so they paint one texel") }
+        // flat caps and hidden faces are often mapped to a point on purpose; most of a part is not
+        if flat * 2 > p.textured {
+            issues = issue(issues, "uv_degenerate", name + ": " + percent(flat, p.textured) + " of triangles have no area in the texture, so they paint one texel")
+        } else if flat * 50 > p.textured {
+            notes = append(notes, name + ": " + percent(flat, p.textured) + " of triangles paint a single texel (often caps or flat faces)")
+        }
         if total > 0.0 {
             mean := sum / total
             far := 0.0

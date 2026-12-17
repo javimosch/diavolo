@@ -19,7 +19,7 @@ type Part struct {
     tris int
     // the first image its triangles use (an index into Soup.images), -1 for none
     tex int
-    // triangles whose material has a base colour texture, and triangles that came with texture coordinates
+    // triangles whose material has a base colour texture, and how many of those came with texture coordinates
     textured int
     with_uv int
     lo []float
@@ -31,6 +31,8 @@ type Soup struct {
     uv []float
     col []float
     tex []int
+    // per triangle: 1 when its material has a base colour texture
+    wears []int
     // per triangle: 0 opaque, above 0 blended with that opacity, below 0 cut out under that opacity
     alpha []float
     images []Img
@@ -564,10 +566,11 @@ func add_primitive(s, g, pr, m, p) (out, part) {
             k = k + 1
         }
         out.tex = append(out.tex, tx)
+        out.wears = append(out.wears, wants)
         out.alpha = append(out.alpha, al)
         part.tris = part.tris + 1
         part.textured = part.textured + wants
-        part.with_uv = part.with_uv + got
+        part.with_uv = part.with_uv + wants * got
         if tx >= 0 && part.tex < 0 { part.tex = tx }
         t = t + 3
     }
@@ -626,7 +629,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0)}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0)}
 }
 
 func bad(msg) (s) {

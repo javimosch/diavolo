@@ -70,7 +70,7 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 
 Size, lowest point, triangle count, textures, part names, and problems:
 `floating`, `below_ground`, `detached_parts`, `no_texture`, texture coordinates
-(`uv_missing`: a texture but no coordinates, `uv_degenerate`: triangles with no area in
+(`uv_missing`: a texture but no coordinates, `uv_degenerate`: most triangles have no area in
 the texture, `uv_stretch`: over 10% of a part's surface painted at a scale more than 4
 times off from the rest), and against what you
 expect `height`, `footprint`, `missing_part`, `tris`. Coordinates outside 0..1 and
