@@ -1,0 +1,178 @@
+// diavolo inspect: what is in a glTF/GLB, read from its JSON. No geometry is decoded except for the totals.
+
+// the JSON chunk of a .glb, or the whole .gltf text
+func json_text(path) (js, err) {
+    err = ""
+    js = ""
+    b := read_file_bytes(path)
+    if len(b) == 0 {
+        err = "cannot read the file"
+        return js, err
+    }
+    if len(b) >= 20 && u32(b, 0) == 1179937895 {
+        n := u32(b, 12)
+        if n < 2 || 20 + n > len(b) {
+            err = "truncated glb"
+            return js, err
+        }
+        js = bytes_str(bytes_sub(b, 20, 20 + n))
+    } else {
+        js = bytes_str(b)
+    }
+    js = trim(js)
+    if !has_prefix(js, "{") || !json_valid(js) || field(js, ".asset") == "" { err = "not a glTF 2.0 or glb file" }
+}
+
+func strs(text) (v) {
+    v = make([]string, 0)
+    if has_prefix(text, "[") { v = parse(text, []string{}) }
+}
+
+func capped(items, limit) (out, more) {
+    out = items
+    more = 0
+    if len(items) > limit {
+        out = items[0:limit]
+        more = len(items) - limit
+    }
+}
+
+func opt_num(obj, path, def) (s) {
+    t := field(obj, path)
+    s = def
+    if t != "" { s = t }
+}
+
+func inspect_mesh(m) (out) {
+    prims := elements(field(m, ".primitives"))
+    names := make([]string, 0)
+    known := []string{"POSITION", "NORMAL", "TANGENT", "TEXCOORD_0", "TEXCOORD_1", "COLOR_0", "JOINTS_0", "WEIGHTS_0"}
+    k := 0
+    targets := 0
+    modes := make([]string, 0)
+    p := 0
+    while p < len(prims) {
+        k = 0
+        while k < len(known) {
+            if field(prims[p], ".attributes." + known[k]) != "" && !has_str(names, known[k]) { names = append(names, known[k]) }
+            k = k + 1
+        }
+        t := len(elements(field(prims[p], ".targets")))
+        if t > targets { targets = t }
+        p = p + 1
+    }
+    tn := strs(field(m, ".extras.targetNames"))
+    out = "{\"name\":" + json(name_of(m)) + ",\"primitives\":" + str(len(prims)) + ",\"attributes\":" + json(names) + ",\"morph_targets\":" + str(targets) + ",\"morph_names\":" + json(tn) + "}"
+}
+
+func has_str(list, s) (yes) {
+    yes = false
+    i := 0
+    while i < len(list) {
+        if list[i] == s { yes = true }
+        i = i + 1
+    }
+}
+
+func inspect_material(m) (out) {
+    maps := make([]string, 0)
+    if field(m, ".pbrMetallicRoughness.baseColorTexture") != "" { maps = append(maps, "base_color") }
+    if field(m, ".pbrMetallicRoughness.metallicRoughnessTexture") != "" { maps = append(maps, "metallic_roughness") }
+    if field(m, ".normalTexture") != "" { maps = append(maps, "normal") }
+    if field(m, ".occlusionTexture") != "" { maps = append(maps, "occlusion") }
+    if field(m, ".emissiveTexture") != "" { maps = append(maps, "emissive") }
+    mode := field(m, ".alphaMode")
+    if mode == "" { mode = "\"OPAQUE\"" }
+    out = "{\"name\":" + json(name_of(m)) + ",\"alpha_mode\":" + mode + ",\"double_sided\":" + opt_num(m, ".doubleSided", "false") + ",\"unlit\":" + str_bool(field(m, ".extensions.KHR_materials_unlit") != "") + ",\"base_color\":" + opt_num(m, ".pbrMetallicRoughness.baseColorFactor", "[1,1,1,1]") + ",\"metallic\":" + opt_num(m, ".pbrMetallicRoughness.metallicFactor", "1") + ",\"roughness\":" + opt_num(m, ".pbrMetallicRoughness.roughnessFactor", "1") + ",\"maps\":" + json(maps) + "}"
+}
+
+func str_bool(b) (s) {
+    s = "false"
+    if b { s = "true" }
+}
+
+func inspect_animation(js, a) (out) {
+    channels := elements(field(a, ".channels"))
+    samplers := elements(field(a, ".samplers"))
+    accs := elements(field(js, ".accessors"))
+    secs := 0.0
+    i := 0
+    while i < len(samplers) {
+        ai := geti(samplers[i], ".input", -1)
+        if ai >= 0 && ai < len(accs) {
+            mx := floats(accs[ai], ".max")
+            if len(mx) > 0 && mx[0] > secs { secs = mx[0] }
+        }
+        i = i + 1
+    }
+    out = "{\"name\":" + json(name_of(a)) + ",\"channels\":" + str(len(channels)) + ",\"seconds\":" + num(secs) + "}"
+}
+
+func inspect_cli(a) {
+    path := a[2]
+    js, err := json_text(path)
+    if err != "" {
+        println("{\"file\":" + json(path) + ",\"error\":" + json(err) + "}")
+        quit(1)
+    }
+    meshes := elements(field(js, ".meshes"))
+    mats := elements(field(js, ".materials"))
+    images := elements(field(js, ".images"))
+    skins := elements(field(js, ".skins"))
+    anims := elements(field(js, ".animations"))
+    prims := 0
+    morphs := 0
+    mj := make([]string, 0)
+    i := 0
+    while i < len(meshes) {
+        prims = prims + len(elements(field(meshes[i], ".primitives")))
+        row := inspect_mesh(meshes[i])
+        if geti(row, ".morph_targets", 0) > 0 { morphs = morphs + 1 }
+        mj = append(mj, row)
+        i = i + 1
+    }
+    s := load_soup(path, false)
+    sizes := s.sizes
+    ij := make([]string, 0)
+    i = 0
+    while i < len(images) {
+        size := ""
+        if i < len(sizes) { size = sizes[i] }
+        src := "uri"
+        if field(images[i], ".bufferView") != "" { src = "buffer" }
+        ij = append(ij, "{\"index\":" + str(i) + ",\"name\":" + json(name_of(images[i])) + ",\"mime\":" + opt_num(images[i], ".mimeType", "null") + ",\"size\":" + json(size) + ",\"source\":" + json(src) + "}")
+        i = i + 1
+    }
+    mtj := make([]string, 0)
+    i = 0
+    while i < len(mats) {
+        mtj = append(mtj, inspect_material(mats[i]))
+        i = i + 1
+    }
+    sj := make([]string, 0)
+    i = 0
+    while i < len(skins) {
+        sj = append(sj, "{\"name\":" + json(name_of(skins[i])) + ",\"joints\":" + str(len(elements(field(skins[i], ".joints")))) + "}")
+        i = i + 1
+    }
+    aj := make([]string, 0)
+    i = 0
+    while i < len(anims) {
+        aj = append(aj, inspect_animation(js, anims[i]))
+        i = i + 1
+    }
+    meshj, mm := capped(mj, 200)
+    matj, tm := capped(mtj, 200)
+    imgj, im := capped(ij, 200)
+    animj, am := capped(aj, 200)
+    format := "gltf"
+    if has_suffix(path, ".glb") { format = "glb" }
+    tris := len(s.pos) / 9
+    size := "null"
+    if s.err == "" && len(s.lo) == 3 { size = "[" + num(s.hi[0] - s.lo[0]) + "," + num(s.hi[1] - s.lo[1]) + "," + num(s.hi[2] - s.lo[2]) + "]" }
+    counts := "{\"scenes\":" + str(len(elements(field(js, ".scenes")))) + ",\"nodes\":" + str(len(elements(field(js, ".nodes")))) + ",\"meshes\":" + str(len(meshes)) + ",\"primitives\":" + str(prims) + ",\"meshes_with_morph_targets\":" + str(morphs) + ",\"materials\":" + str(len(mats)) + ",\"textures\":" + str(len(elements(field(js, ".textures")))) + ",\"images\":" + str(len(images)) + ",\"skins\":" + str(len(skins)) + ",\"animations\":" + str(len(anims)) + ",\"cameras\":" + str(len(elements(field(js, ".cameras")))) + "}"
+    report := "{\"file\":" + json(path) + ",\"format\":" + json(format) + ",\"generator\":" + opt_num(js, ".asset.generator", "null") + ",\"extensions_used\":" + opt_num(js, ".extensionsUsed", "[]") + ",\"extensions_required\":" + opt_num(js, ".extensionsRequired", "[]") + ",\"counts\":" + counts + ",\"tris\":" + str(tris) + ",\"size\":" + size + ",\"meshes\":[" + join(meshj, ",") + "],\"materials\":[" + join(matj, ",") + "],\"images\":[" + join(imgj, ",") + "],\"skins\":[" + join(sj, ",") + "],\"animations\":[" + join(animj, ",") + "],\"truncated\":{\"meshes\":" + str(mm) + ",\"materials\":" + str(tm) + ",\"images\":" + str(im) + ",\"animations\":" + str(am) + "}"
+    if s.err != "" { report = report + ",\"geometry_error\":" + json(s.err) }
+    println(report + "}")
+    quit(0)
+}
