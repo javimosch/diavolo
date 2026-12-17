@@ -4,6 +4,7 @@ import http.server, json, os, struct, subprocess, sys, tempfile, threading, time
 
 exe = os.path.abspath(sys.argv[1])
 here = os.path.dirname(os.path.abspath(__file__))
+EXPECT_ARGS = ["--height", "4", "--footprint", "6x5", "--parts", "walls,roof", "--tris", "24"]
 fails = []
 checks = [0]
 # ordinary runs send nothing; the telemetry section below sets its own environment
@@ -64,6 +65,26 @@ with tempfile.TemporaryDirectory() as d:
     expect("--closed makes them an issue", [i["code"] for i in q.get("issues", [])].count("not_watertight") == 2, pq.stdout[:600] + pq.stderr[:300])
     pg = run("check", os.path.join(d, "mirrored.glb"), "--closed")
     expect("a closed part is not accused", "not_watertight" not in [i["code"] for i in json.loads(pg.stdout).get("issues", [])] and "issues" in json.loads(pg.stdout), pg.stdout[:600] + pg.stderr[:300])
+    # fix: origin and scale, by wrapping the roots in one node
+    fx = os.path.join(d, "fixed.glb")
+    p = run("fix", os.path.join(d, "sunk.glb"), "-o", fx)
+    r = json.loads(p.stdout)
+    expect("fix base origin", p.returncode == 0 and abs(r["after"]["min_y"]) < 0.002 and abs(r["after"]["center_xz"][0]) < 0.002 and abs(r["after"]["center_xz"][1]) < 0.002, p.stdout)
+    expect("fixed file is clean", run("check", fx, "--parts", "walls,roof").returncode == 0, run("check", fx).stdout[:400])
+    p = run("fix", os.path.join(d, "too_big.glb"), "-o", fx, "--height", "4")
+    r = json.loads(p.stdout)
+    expect("fix to a height", p.returncode == 0 and abs(r["after"]["size"][1] - 4.0) < 0.01, p.stdout)
+    p = run("check", fx, *EXPECT_ARGS)
+    expect("scaled house passes its expectations", p.returncode == 0, p.stdout[:500])
+    q = json.loads(run("inspect", fx).stdout)
+    expect("fix keeps textures and meshes", q["counts"]["images"] == 1 and q["counts"]["meshes"] == 2 and q["counts"]["nodes"] == 3, str(q["counts"]))
+    p = run("fix", os.path.join(d, "good.glb"), "-o", fx, "--origin", "center")
+    r = json.loads(p.stdout)
+    expect("fix centre origin", p.returncode == 0 and abs(r["after"]["center_xz"][0]) < 0.002 and abs(r["after"]["size"][1] - 4.0) < 0.01, p.stdout)
+    for args in (["fix", os.path.join(d, "good.glb")], ["fix", os.path.join(d, "good.glb"), "-o", fx, "--height", "2", "--scale", "2"],
+                 ["fix", os.path.join(d, "good.glb"), "-o", fx + ".gltf"], ["fix", os.path.join(d, "good.glb"), "-o", fx, "--origin", "left"]):
+        p = run(*args)
+        expect("fix refuses " + " ".join(args[2:]), p.returncode == 1 and "error" in p.stdout, p.stdout)
     scene = os.path.join(d, "s.json")
     json.dump({"size": [20, 20], "objects": [{"id": "a", "at": [1, 1], "size": [3, 3]}, {"id": "b", "at": [2, 2], "size": [3, 3]}]}, open(scene, "w"))
     p = run("scene", scene)
