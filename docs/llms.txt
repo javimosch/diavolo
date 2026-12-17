@@ -12,6 +12,7 @@ Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` f
 
 Commands:
 
+- `diavolo check folder/ [--jobs n]`: the same for many files, one summary and the files with problems
 - `diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n] [--no-ground] [--no-texture]`: size, lowest point, triangles, parts, texture coordinates, issues
 - `diavolo check new.glb --against original.glb`: what an edit or export changed (parts, triangles, size, place and each part's base colour texture; other materials are not compared)
 - `diavolo shot a.glb [b.glb] -o sheet.png`: contact sheet, one row per model

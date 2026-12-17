@@ -68,6 +68,9 @@ Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 
 ## check
 
+`diavolo check props/` (a folder, or several files; `--jobs n`) checks them all in parallel and prints one summary plus the
+files that have a problem.
+
 `--no-ground` skips `floating` and `below_ground` when the model's origin is not at its base.
 `--no-texture` skips `no_texture` for models that use flat or vertex colours.
 

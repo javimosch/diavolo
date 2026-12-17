@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0
+
+- `check` takes a folder or several files: `diavolo check props/ [--jobs n]` (4 workers by default). One JSON summary
+  (`files`, `clean`, `problems`, `unreadable`, `issues` counts by code) and the full report of each file that has a
+  problem, in sorted order. Exit 2 if any file has a problem, else 1 if any is unreadable, else 0. Not with `--against`.
+
 ## 0.10.1
 
 - `check --no-texture` skips `no_texture`, for models with flat or vertex colours (41% of 2,300 game assets).

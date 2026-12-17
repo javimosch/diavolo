@@ -378,10 +378,129 @@ func usage_fail(msg) {
     quit(1)
 }
 
+type Iss struct {
+    code string
+    detail string
+}
+
+type Rep struct {
+    issues []Iss
+}
+
+type Res struct {
+    i int
+    report string
+    code int
+}
+
+func batch_worker(jobs, paths, want, out) {
+    for k := range jobs {
+        i := parse_int(k)
+        report, code := check(paths[i], want)
+        out <- Res{i: i, report: report, code: code}
+    }
+}
+
+// every .glb/.gltf under a directory, sorted, for check on a folder
+func glb_files(dir, acc) (out) {
+    out = acc
+    names := sort(list_dir(dir))
+    i := 0
+    while i < len(names) {
+        full := dir + "/" + names[i]
+        if is_symlink(full) {
+            i = i + 1
+            continue
+        }
+        if is_dir(full) {
+            out = glb_files(full, out)
+        } else if has_suffix(names[i], ".glb") || has_suffix(names[i], ".gltf") {
+            out = append(out, full)
+        }
+        i = i + 1
+    }
+}
+
+// check many files at once: a summary and the files that have a problem
+func check_batch(paths, want, jobs) (report, code) {
+    n := len(paths)
+    jq := make(chan string)
+    out := make(chan Res)
+    w := 0
+    while w < jobs && w < n {
+        go batch_worker(jq, paths, want, out)
+        w = w + 1
+    }
+    i := 0
+    while i < n {
+        jq <- str(i)
+        i = i + 1
+    }
+    close(jq)
+    reports := make([]string, n)
+    codes := make([]int, n)
+    i = 0
+    while i < n {
+        r := <-out
+        reports[r.i] = r.report
+        codes[r.i] = r.code
+        i = i + 1
+    }
+    tally := make(map[string]int)
+    order := make([]string, 0)
+    clean := 0
+    bad := 0
+    broken := 0
+    shown := make([]string, 0)
+    i = 0
+    while i < n {
+        if codes[i] == 0 { clean = clean + 1 }
+        if codes[i] == 1 { broken = broken + 1 }
+        if codes[i] == 2 {
+            bad = bad + 1
+            rep := parse(reports[i], Rep{})
+            j := 0
+            while j < len(rep.issues) {
+                c := rep.issues[j].code
+                if !has(tally, c) { order = append(order, c) }
+                tally[c] = tally[c] + 1
+                j = j + 1
+            }
+        }
+        if codes[i] != 0 { shown = append(shown, reports[i]) }
+        i = i + 1
+    }
+    order = sort(order)
+    tj := make([]string, 0)
+    i = 0
+    while i < len(order) {
+        tj = append(tj, json(order[i]) + ":" + str(tally[order[i]]))
+        i = i + 1
+    }
+    report = "{\"files\":" + str(n) + ",\"clean\":" + str(clean) + ",\"problems\":" + str(bad) + ",\"unreadable\":" + str(broken) + ",\"issues\":{" + join(tj, ",") + "},\"results\":[" + join(shown, ",") + "]}"
+    code = 0
+    if broken > 0 { code = 1 }
+    if bad > 0 { code = 2 }
+}
+
 func check_cli(a) {
     want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false}
     i := 3
+    paths := make([]string, 0)
+    jobs := 4
+    multi := false
     while i < len(a) {
+        if !has_prefix(a[i], "--") {
+            paths = append(paths, a[i])
+            i = i + 1
+            continue
+        }
+        if a[i] == "--jobs" && i + 1 < len(a) {
+            jobs = parse_int(a[i+1])
+            if jobs < 1 { usage_fail("--jobs takes a number of 1 or more") }
+            i = i + 2
+            continue
+        }
         if a[i] == "--no-texture" {
             want.no_texture = true
             i = i + 1
@@ -419,6 +538,28 @@ func check_cli(a) {
         }
         if !known { usage_fail("unknown option " + a[i]) }
         i = i + 2
+    }
+    first := a[2]
+    if is_dir(first) || len(paths) > 0 { multi = true }
+    if multi {
+        all := make([]string, 0)
+        all = append(all, first)
+        j := 0
+        while j < len(paths) {
+            all = append(all, paths[j])
+            j = j + 1
+        }
+        files := make([]string, 0)
+        j = 0
+        while j < len(all) {
+            if is_dir(all[j]) { files = glb_files(all[j], files) } else { files = append(files, all[j]) }
+            j = j + 1
+        }
+        if want.against != "" { usage_fail("--against takes one file") }
+        if len(files) == 0 { usage_fail("no .glb or .gltf files found") }
+        breport, bcode := check_batch(files, want, jobs)
+        println(breport)
+        quit(bcode)
     }
     report, code := check(a[2], want)
     println(report)

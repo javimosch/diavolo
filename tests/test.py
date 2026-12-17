@@ -129,6 +129,22 @@ with tempfile.TemporaryDirectory() as d:
     for name in ("original", "angelo_meshopt", "angelo_draco", "angelo_apart", "gltfpack_cc"):
         got = [i["code"] for i in json.loads(run("check", os.path.join(data, name + ".glb")).stdout)["issues"]]
         expect("no uv issues " + name, not [c for c in got if c.startswith("uv_")], str(got))
+    # a folder or several files: one summary, same findings as one file at a time, same with any number of workers
+    glbs = sorted(f for f in os.listdir(data) if f.endswith(".glb"))
+    one = {}
+    for f in glbs:
+        r = json.loads(run("check", os.path.join(data, f)).stdout)
+        one[os.path.join(data, f)] = sorted(i["code"] for i in r.get("issues", [])) if "error" not in r else "error"
+    b4 = run("check", data)
+    b1 = run("check", data, "--jobs", "1")
+    expect("batch same with 1 and 4 workers", b4.stdout == b1.stdout, b4.stdout[:300])
+    br = json.loads(b4.stdout)
+    expect("batch counts", br["files"] == len(glbs) and br["clean"] + br["problems"] + br["unreadable"] == len(glbs), b4.stdout[:300])
+    shown = {r["file"]: (sorted(i["code"] for i in r["issues"]) if "error" not in r else "error") for r in br["results"]}
+    expect("batch lists exactly the files with a problem", shown == {k: v for k, v in one.items() if v != []}, str(shown))
+    expect("batch exit code", b4.returncode == (2 if br["problems"] else 1 if br["unreadable"] else 0), str(b4.returncode))
+    two = json.loads(run("check", os.path.join(data, glbs[0]), os.path.join(data, glbs[1])).stdout)
+    expect("batch of two files", two["files"] == 2, str(two))
     p = run("check", os.path.join(data, "angelo_default.glb"), "--against", original)
     codes = sorted(set(i["code"] for i in json.loads(p.stdout)["issues"]))
     expect("merged export", codes == ["added_part", "missing_part"], p.stdout)
