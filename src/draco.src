@@ -13,11 +13,7 @@ extern "draco_shim" {
 // bytes as raw memory, to hand to a C library; free() it
 func raw_copy(b) (p) {
     p = alloc(len(b) + 1)
-    i := 0
-    while i < len(b) {
-        poke_u8(p, i, byte_at(b, i))
-        i = i + 1
-    }
+    poke_bytes(p, 0, b)
 }
 
 // comps floats per point, empty when the attribute cannot be read

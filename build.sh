@@ -1,6 +1,6 @@
 #!/bin/sh
 # ./build.sh [output] [cflags]
-# needs machin >= 0.152.0, cc and c++, and the zlib, libpng, libjpeg, libwebp and libdraco headers
+# needs machin >= 0.153.0, cc and c++, and the zlib, libpng, libjpeg, libwebp and libdraco headers
 # and libraries. DRACO=<prefix> takes libdraco from a tools/build-draco.sh build instead of the system.
 set -e
 cd "$(dirname "$0")"

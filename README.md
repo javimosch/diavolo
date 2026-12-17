@@ -146,7 +146,7 @@ bench/make_fixtures.py -- fx`, then see [bench/run.py](bench/run.py).
 ## Install
 
 Static Linux x86-64 binary with the installer above or from the releases page, or build from source with
-[machin](https://github.com/javimosch/machin) 0.152.0 or later, a C++ compiler and the zlib, libpng, libjpeg, libwebp and libdraco
+[machin](https://github.com/javimosch/machin) 0.153.0 or later, a C++ compiler and the zlib, libpng, libjpeg, libwebp and libdraco
 development packages: `./build.sh`. Releases use libdraco 1.5.7, built by
 `tools/build-draco.sh`.
 

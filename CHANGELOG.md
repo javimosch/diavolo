@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.1
+
+- Faster loading of embedded textures and Draco meshes: the file bytes now reach the C libraries with one copy
+  (`poke_bytes`, machin 0.153.0) instead of a byte-by-byte loop. Needs machin 0.153.0 to build.
+
 ## 0.7.0
 
 - **Usage telemetry, on by default, off with one switch.** `check`, `shot`, `render`, `diff` and `scene` send one
