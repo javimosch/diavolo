@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- `check --no-ground` skips `floating` and `below_ground`, for assets whose origin is not at the base (about half
+  of 2,300 game assets tripped `below_ground`). Everything else is still checked.
+
 ## 0.9.2
 
 - `uv_degenerate` is an issue only when 95% or more of a part's textured triangles are collapsed to a point; fewer

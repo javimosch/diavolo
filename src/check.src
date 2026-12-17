@@ -15,6 +15,7 @@ type Want struct {
     parts []string
     tris int
     against string
+    no_ground bool
 }
 
 func u32(b, at) (v) {
@@ -327,8 +328,8 @@ func check(path, want) (report, code) {
         }
         issues = compare(issues, ref, s)
     }
-    if alone && lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
-    if alone && lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
+    if alone && !want.no_ground && lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
+    if alone && !want.no_ground && lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
     loose := detached(parts)
     if alone && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
     notes := s.notes
@@ -377,9 +378,14 @@ func usage_fail(msg) {
 }
 
 func check_cli(a) {
-    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: ""}
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false}
     i := 3
     while i < len(a) {
+        if a[i] == "--no-ground" {
+            want.no_ground = true
+            i = i + 1
+            continue
+        }
         if i + 1 >= len(a) { usage_fail("option " + a[i] + " needs a value") }
         known := false
         if a[i] == "--height" {
