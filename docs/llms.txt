@@ -2,7 +2,9 @@
 
 > Check and look at glTF/GLB 3D models without Blender or a GPU. One static Linux x86-64 binary, one JSON line per run, made for agents.
 
-Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0, gltfpack and Sculta 0.4.7.
+Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and Sculta 0.4.7.
+
+Coverage and speed: 18 of 31 (58%) of the Angelo capabilities that make sense on a model file from a command line (modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 9 to 30 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
 
 Install (checksum verified, to ~/.local/bin):
 
@@ -23,11 +25,12 @@ Commands:
 - `diavolo diff before.png after.png`: changed pixels
 - `diavolo scene layout.json`: layout checks (experimental)
 
-Limits: no PBR or shadows, no animation, no sparse accessors, no quantized skinned meshes, no CMYK JPEG or KTX2.
+Limits: no PBR or shadows, no animation playback, no sparse accessors, no quantized skinned meshes, no CMYK JPEG or KTX2.
 
 ## Links
 
 - [README](https://raw.githubusercontent.com/javimosch/diavolo/main/README.md)
 - [Agent skill](https://raw.githubusercontent.com/javimosch/diavolo/main/skills/diavolo/SKILL.md)
+- [Roadmap and Angelo coverage](https://raw.githubusercontent.com/javimosch/diavolo/main/docs/ROADMAP.md)
 - [Changelog](https://raw.githubusercontent.com/javimosch/diavolo/main/CHANGELOG.md)
 - [Releases](https://github.com/javimosch/diavolo/releases)

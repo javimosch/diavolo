@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Docs only: README, site and llms.txt state the coverage (18 of 31, 58%, with what is and is not counted) and the speed
+  result with its limits; ROADMAP.md added. Version of record for the figures above is 0.13.0.
+
 ## 0.13.0
 
 - `diavolo fix in.glb -o out.glb [--origin base|center|none] [--height m | --scale f]`: puts the origin at the base

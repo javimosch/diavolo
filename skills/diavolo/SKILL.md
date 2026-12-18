@@ -1,6 +1,6 @@
 ---
 name: diavolo
-description: Check and look at glTF/GLB 3D models without Blender or a GPU - size, triangle count, floating or missing parts, what an export or edit changed, contact-sheet renders and image diffs. Use after generating, editing or exporting a 3D asset, before reporting it as done.
+description: Check and look at glTF/GLB 3D models without Blender or a GPU - size, triangle count, floating or missing parts, mesh health, rig, engine budgets, an inventory of the file, fixing origin and scale, what an export or edit changed, contact-sheet renders and image diffs. Use after generating, editing or exporting a 3D asset, before reporting it as done.
 ---
 
 # diavolo

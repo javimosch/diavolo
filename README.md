@@ -21,8 +21,21 @@ If the tool that made a model already checks what you care about, that may be
 enough. diavolo is for a check that reads the delivered file, whoever made it,
 in places where Blender is too heavy (CI, a small container, many files).
 
-diavolo has been tried on exports from Angelo 2.3.0, gltfpack and (one small
+diavolo has been tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and (one small
 scene) Sculta 0.4.7.
+
+## How much of Angelo, and how fast
+
+- **Coverage: 18 of 31 (58%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
+  command line: read it, inspect it, check it, see it, compare it, fix small things, check it against an engine's
+  budget. Modeling, sculpting, cloth and other simulation, Cycles, AI media and the chat UI are left out of the 31 on
+  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. The list, the status of
+  each row and the next slices are in [docs/ROADMAP.md](docs/ROADMAP.md).
+- **Speed.** On 240 small models, one process: diavolo 0.18 s (0.05 s with 4 workers), Blender 5.2.4 1.7 s, Angelo
+  2.5.0 1.6 s, each running the same work in one session; about 9 to 30 times faster. On one big plain mesh (653k
+  triangles) it is 1.2 s against 3.0 s for the whole process, but a Blender or Angelo that is already running takes
+  about as long as diavolo's whole run, with the same memory: there the gain is start-up only. Details, limits and how
+  to rerun are in [Compared with Blender and Angelo](#compared-with-blender-and-angelo).
 
 ## For agents
 
@@ -39,8 +52,11 @@ folder, and [llms.txt](https://javimosch.github.io/diavolo/llms.txt).
 Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
 [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (CC0).
 
-    diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n]
+    diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n] [--profile web|mobile|desktop|unreal]
+    diavolo check props/ [--jobs n]                 many files: one summary and the files with problems
     diavolo check new.glb --against original.glb
+    diavolo inspect model.glb                       what is in the file (materials, images, skins, animations, ...)
+    diavolo fix in.glb -o out.glb --origin base --height 3
     diavolo shot model.glb [more.glb] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]
     diavolo render layout.json [-o out.png] [--models dir] [--size WxH]
     diavolo diff before.png after.png [-o changes.png]

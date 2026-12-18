@@ -49,7 +49,11 @@ nav a{margin:0 8px}
 <div class="card"><b><a href="https://github.com/wrong-nebula/sculta">Sculta</a></b>Small Rust modeling engine for agents (GPL-3.0), with its own lint and renderer.</div>
 <div class="card"><b>diavolo</b>Checks and shows the exported file, whoever made it. Fits CI and small containers.</div>
 </div>
-<p>If the tool that made a model already checks what you care about, that may be enough. diavolo has been tried on exports from Angelo 2.3.0, gltfpack and (one small scene) Sculta 0.4.7.</p>
+<p>If the tool that made a model already checks what you care about, that may be enough. diavolo has been tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and (one small scene) Sculta 0.4.7.</p>
+
+<h2>How much of Angelo, and how fast</h2>
+<p><b>Coverage: 18 of 31 (58%).</b> The 31 are the things in Angelo's release notes that make sense on a model file from a command line: read, inspect, check, see, compare, fix small things, check against an engine budget. Modeling, sculpting, simulation, Cycles, AI media and the chat UI are left out on purpose, so against all of Angelo the share is far smaller. <a href="https://github.com/javimosch/diavolo/blob/main/docs/ROADMAP.md">The list and the next slices</a>.</p>
+<p><b>Speed.</b> On 240 small models in one process: diavolo 0.18 s (0.05 s with 4 workers), Blender 5.2.4 1.7 s, Angelo 2.5.0 1.6 s, about 9 to 30 times faster. On one big plain mesh it is 2.5 times faster for the whole process, but an already running Blender or Angelo takes about as long as diavolo's whole run: there the gain is start-up only. <a href="https://github.com/javimosch/diavolo#compared-with-blender-and-angelo">Details and limits</a>.</p>
 
 <h2>Install</h2>
 <pre>curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
@@ -72,7 +76,9 @@ $ echo $?
 
 <h2>Commands</h2>
 <div class="cards">
-<div class="card"><b>check</b>Size, triangles, parts, floating or missing pieces.</div>
+<div class="card"><b>check</b>Size, triangles, parts, floating or missing pieces, texture coordinates, mesh health, rig, budgets (<code>--profile</code>), whole folders (<code>--jobs</code>).</div>
+<div class="card"><b>inspect</b>What is in the file: meshes, materials, images, skins, animations.</div>
+<div class="card"><b>fix</b>Origin at the base or centre, scaled to a height.</div>
 <div class="card"><b>check --against</b>What an edit or export changed.</div>
 <div class="card"><b>shot</b>Contact sheet of one or more models.</div>
 <div class="card"><b>render</b>A layout seen from one camera.</div>
@@ -81,7 +87,7 @@ $ echo $?
 </div>
 
 <h2>Limits</h2>
-<p><code>--against</code> compares each part's base colour texture (first one only), not other materials. Renders have no PBR or shadows. No animation, sparse accessors, quantized skinned meshes, CMYK JPEG or KTX2 textures. What cannot be read correctly is refused or listed in <code>notes</code>.</p>
+<p><code>--against</code> compares each part's base colour texture (first one only), not other materials. Renders have no PBR or shadows. No animation playback, sparse accessors, quantized skinned meshes, CMYK JPEG or KTX2 textures. What cannot be read correctly is refused or listed in <code>notes</code>.</p>
 </main>
 </body>
 </html>
