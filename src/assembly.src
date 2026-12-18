@@ -1,0 +1,193 @@
+// diavolo gap, density and lods: checks that look across parts or across files.
+
+func asm_fail(msg) {
+    println("{\"error\":" + json(msg) + "}")
+    quit(1)
+}
+
+func r3(v) (s) {
+    s = str(round(v * 1000.0) / 1000.0)
+}
+
+// the box of every part with this name, merged: lo and hi, and how many parts matched
+func named_box(s, name) (lo, hi, found) {
+    lo = []float{1000000000.0, 1000000000.0, 1000000000.0}
+    hi = []float{-1000000000.0, -1000000000.0, -1000000000.0}
+    found = 0
+    i := 0
+    while i < len(s.parts) {
+        p := s.parts[i]
+        i = i + 1
+        if p.name != name || p.tris == 0 { continue }
+        found = found + 1
+        k := 0
+        while k < 3 {
+            lo[k] = fmin(lo[k], p.lo[k])
+            hi[k] = fmax(hi[k], p.hi[k])
+            k = k + 1
+        }
+    }
+}
+
+// diavolo gap model.glb a b [--max-gap m] [--max-overlap m]: how far apart, or how deep into each other, two parts' boxes are
+func gap_cli(a) {
+    if len(a) < 5 { asm_fail("usage: diavolo gap model.glb partA partB [--max-gap m] [--max-overlap m]") }
+    max_gap := -1.0
+    max_overlap := -1.0
+    i := 5
+    while i < len(a) {
+        if i + 1 >= len(a) { asm_fail("option " + a[i] + " needs a value") }
+        if a[i] == "--max-gap" { max_gap = parse_float(a[i+1]) } else if a[i] == "--max-overlap" { max_overlap = parse_float(a[i+1]) } else { asm_fail("unknown option " + a[i]) }
+        i = i + 2
+    }
+    s := load_soup(a[2], false)
+    if s.err != "" { asm_fail(a[2] + ": " + s.err) }
+    alo, ahi, na := named_box(s, a[3])
+    blo, bhi, nb := named_box(s, a[4])
+    if na == 0 { asm_fail("no part named " + a[3]) }
+    if nb == 0 { asm_fail("no part named " + a[4]) }
+    far2 := 0.0
+    depth := 1000000000.0
+    axis := 0
+    k := 0
+    while k < 3 {
+        sep := fmax(alo[k] - bhi[k], blo[k] - ahi[k])
+        if sep > 0.0 { far2 = far2 + sep * sep }
+        d := fmin(ahi[k], bhi[k]) - fmax(alo[k], blo[k])
+        if d < depth {
+            depth = d
+            axis = k
+        }
+        k = k + 1
+    }
+    gap := sqrt(far2)
+    overlap := 0.0
+    if far2 == 0.0 && depth > 0.0 { overlap = depth }
+    issues := make([]string, 0)
+    if max_gap >= 0.0 && gap > max_gap { issues = issue(issues, "gap_too_large", a[3] + " and " + a[4] + " are " + r3(gap) + " m apart, limit " + r3(max_gap)) }
+    if max_overlap >= 0.0 && overlap > max_overlap { issues = issue(issues, "overlap_too_deep", a[3] + " and " + a[4] + " overlap by " + r3(overlap) + " m along " + split("x y z", " ")[axis] + ", limit " + r3(max_overlap)) }
+    println("{\"file\":" + json(a[2]) + ",\"a\":" + json(a[3]) + ",\"b\":" + json(a[4]) + ",\"gap\":" + r3(gap) + ",\"overlap\":" + r3(overlap) + ",\"axis\":" + json(split("x y z", " ")[axis]) + ",\"measured\":\"between the parts' boxes\",\"issues\":[" + join(issues, ",") + "]}")
+    if len(issues) > 0 { quit(2) }
+    quit(0)
+}
+
+// the area-weighted mean of log(texture scale) over a part's textured triangles, and the surface area it covers
+func part_density(s, first, n) (mean, area) {
+    sum := 0.0
+    area = 0.0
+    t := 0
+    while t < n {
+        if s.wears[first + t] == 1 {
+            a3 := area3(s.pos, (first + t) * 9)
+            a2 := area2(s.uv, (first + t) * 6)
+            if a3 > 0.000000000001 && a2 > 0.0000000000001 {
+                sum = sum + log(sqrt(a2 / a3)) * a3
+                area = area + a3
+            }
+        }
+        t = t + 1
+    }
+    mean = 0.0
+    if area > 0.0 { mean = sum / area }
+}
+
+// diavolo density model.glb [--tolerance 4]: texels per metre of each textured part, and parts that differ too much
+func density_cli(a) {
+    tol := 4.0
+    i := 3
+    while i < len(a) {
+        if i + 1 >= len(a) { asm_fail("option " + a[i] + " needs a value") }
+        if a[i] == "--tolerance" { tol = parse_float(a[i+1]) } else { asm_fail("unknown option " + a[i]) }
+        i = i + 2
+    }
+    if tol < 1.0 { asm_fail("--tolerance is a ratio of 1 or more") }
+    s := load_soup(a[2], false)
+    if s.err != "" { asm_fail(a[2] + ": " + s.err) }
+    side := float(texture_side(s))
+    names := make([]string, 0)
+    dens := make([]float, 0)
+    areas := make([]float, 0)
+    at := 0
+    i = 0
+    while i < len(s.parts) {
+        p := s.parts[i]
+        i = i + 1
+        first := at
+        at = at + p.tris
+        if p.textured == 0 { continue }
+        m, ar := part_density(s, first, p.tris)
+        if ar <= 0.0 { continue }
+        names = append(names, p.name)
+        dens = append(dens, exp(m) * side)
+        areas = append(areas, ar)
+    }
+    // the reference is the area-weighted mean of the log density of all parts
+    tot := 0.0
+    acc := 0.0
+    i = 0
+    while i < len(dens) {
+        acc = acc + log(dens[i]) * areas[i]
+        tot = tot + areas[i]
+        i = i + 1
+    }
+    ref := 1.0
+    if tot > 0.0 { ref = exp(acc / tot) }
+    rows := make([]string, 0)
+    issues := make([]string, 0)
+    i = 0
+    while i < len(dens) {
+        ratio := dens[i] / ref
+        rows = append(rows, "{\"part\":" + json(names[i]) + ",\"texels_per_m\":" + r3(dens[i]) + ",\"vs_model\":" + r3(ratio) + ",\"area_m2\":" + r3(areas[i]) + "}")
+        if areas[i] * 20.0 >= tot && (ratio > tol || ratio * tol < 1.0) { issues = issue(issues, "density_mismatch", names[i] + ": " + r3(dens[i]) + " texels per metre, " + r3(ratio) + " times the model's (" + r3(ref) + "); limit " + r3(tol) + " times") }
+        i = i + 1
+    }
+    println("{\"file\":" + json(a[2]) + ",\"texture_side\":" + str(int(side)) + ",\"model_texels_per_m\":" + r3(ref) + ",\"parts\":[" + join(rows, ",") + "],\"note\":\"texture size is the largest in the file\",\"issues\":[" + join(issues, ",") + "]}")
+    if len(issues) > 0 { quit(2) }
+    quit(0)
+}
+
+// diavolo lods lod0.glb lod1.glb ... [--tolerance 0.1]: each level has fewer triangles, and keeps the first one's size
+func lods_cli(a) {
+    files := make([]string, 0)
+    tol := 0.1
+    i := 2
+    while i < len(a) {
+        if a[i] == "--tolerance" {
+            if i + 1 >= len(a) { asm_fail("--tolerance needs a value") }
+            tol = parse_float(a[i+1])
+            i = i + 2
+        } else {
+            if has_prefix(a[i], "--") { asm_fail("unknown option " + a[i]) }
+            files = append(files, a[i])
+            i = i + 1
+        }
+    }
+    if len(files) < 2 { asm_fail("usage: diavolo lods lod0.glb lod1.glb [lod2.glb ...] (most detailed first)") }
+    rows := make([]string, 0)
+    issues := make([]string, 0)
+    prev := 0
+    base := make([]float, 0)
+    i = 0
+    while i < len(files) {
+        s := load_soup(files[i], false)
+        if s.err != "" { asm_fail(files[i] + ": " + s.err) }
+        tris := len(s.pos) / 9
+        size := []float{s.hi[0] - s.lo[0], s.hi[1] - s.lo[1], s.hi[2] - s.lo[2]}
+        rows = append(rows, "{\"file\":" + json(files[i]) + ",\"tris\":" + str(tris) + ",\"size\":[" + r3(size[0]) + "," + r3(size[1]) + "," + r3(size[2]) + "]}")
+        if i == 0 {
+            base = size
+        } else {
+            if tris >= prev { issues = issue(issues, "lod_not_smaller", files[i] + " has " + str(tris) + " triangles, not fewer than the level before (" + str(prev) + ")") }
+            k := 0
+            while k < 3 {
+                if base[k] > 0.0001 && abs(size[k] - base[k]) > base[k] * tol { issues = issue(issues, "lod_size_changed", files[i] + ": " + split("x y z", " ")[k] + " is " + r3(size[k]) + " m, the first level's is " + r3(base[k])) }
+                k = k + 1
+            }
+        }
+        prev = tris
+        i = i + 1
+    }
+    println("{\"levels\":[" + join(rows, ",") + "],\"issues\":[" + join(issues, ",") + "]}")
+    if len(issues) > 0 { quit(2) }
+    quit(0)
+}

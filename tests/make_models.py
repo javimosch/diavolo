@@ -190,6 +190,7 @@ def only_walls(change):
 
 # one face painted ten times smaller than the others, all of them on one point, none at all
 mirror_face = only_walls(lambda uv: [(1 - u, v) if k < 4 else (u, v) for k, (u, v) in enumerate(uv)])
+shrink_roof = lambda name, uv: [(u * 0.05, v * 0.05) for u, v in uv] if name == "roof" else uv
 shrunk = only_walls(lambda uv: [(u * 0.1, v * 0.1) if k < 4 else (u, v) for k, (u, v) in enumerate(uv)])
 pointed = only_walls(lambda uv: [(0.5, 0.5) for _ in uv])
 absent = only_walls(lambda uv: None)
@@ -203,7 +204,8 @@ CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("s
          ("uv_missing", house(uv_fn=absent), ["uv_missing"]),
          ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), []),
          ("npot", house(tex_size=(5, 3)), []),
-         ("uv_mirror", house(uv_fn=mirror_face), []), ("uv_tight", house(uv_fn=atlas(0.0005)), []), ("uv_spaced", house(uv_fn=atlas(0.04)), [])]
+         ("uv_mirror", house(uv_fn=mirror_face), []), ("uv_tight", house(uv_fn=atlas(0.0005)), []), ("uv_spaced", house(uv_fn=atlas(0.04)), []),
+         ("overlap", house(gap=-0.3), []), ("roof_dense", house(uv_fn=shrink_roof), [])]
 
 
 def main(out):

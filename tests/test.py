@@ -130,6 +130,28 @@ with tempfile.TemporaryDirectory() as d:
     expect("no mirror note on a plain model", not any("mirrored in the texture" in n for n in notes_of("good")), str(notes_of("good")))
     expect("tight islands are noted", any("closer than 4 texels" in n for n in notes_of("uv_tight")), str(notes_of("uv_tight")))
     expect("spaced islands are not", not any("closer than 4 texels" in n for n in notes_of("uv_spaced")), str(notes_of("uv_spaced")))
+    # across parts and files: gap, density, lods
+    def j(*args):
+        pr = run(*args)
+        return pr.returncode, json.loads(pr.stdout)
+    rc, r = j("gap", os.path.join(d, "good.glb"), "walls", "roof", "--max-gap", "0.1", "--max-overlap", "0.1")
+    expect("parts that touch", rc == 0 and r["gap"] == 0 and r["overlap"] == 0, str(r))
+    rc, r = j("gap", os.path.join(d, "detached.glb"), "walls", "roof", "--max-gap", "0.1")
+    expect("parts that are apart", rc == 2 and abs(r["gap"] - 0.8) < 0.01 and r["issues"][0]["code"] == "gap_too_large", str(r))
+    rc, r = j("gap", os.path.join(d, "overlap.glb"), "walls", "roof", "--max-overlap", "0.1")
+    expect("parts that overlap", rc == 2 and abs(r["overlap"] - 0.3) < 0.01 and r["axis"] == "y" and r["issues"][0]["code"] == "overlap_too_deep", str(r))
+    rc, r = j("gap", os.path.join(d, "good.glb"), "walls", "nothing")
+    expect("gap refuses an unknown part", rc == 1 and "error" in r, str(r))
+    rc, r = j("density", os.path.join(d, "good.glb"))
+    expect("density of a plain model", rc == 0 and len(r["parts"]) == 2, str(r))
+    rc, r = j("density", os.path.join(d, "roof_dense.glb"))
+    expect("a part far off the model's density", rc == 2 and [i["code"] for i in r["issues"]] == ["density_mismatch"] and "roof" in r["issues"][0]["detail"], str(r))
+    rc, r = j("lods", os.path.join(d, "good.glb"), os.path.join(d, "open_box.glb"))
+    expect("a smaller level is fine", rc == 0 and [v["tris"] for v in r["levels"]] == [24, 20], str(r))
+    rc, r = j("lods", os.path.join(d, "open_box.glb"), os.path.join(d, "good.glb"))
+    expect("a bigger level is not", rc == 2 and r["issues"][0]["code"] == "lod_not_smaller", str(r))
+    rc, r = j("lods", os.path.join(d, "good.glb"), os.path.join(d, "too_big.glb"))
+    expect("a level of another size", rc == 2 and "lod_size_changed" in [i["code"] for i in r["issues"]], str(r))
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):
