@@ -5,6 +5,8 @@
 Check and look at a glTF model in under a second: one small program, no Blender,
 no GPU. Made for agents that build 3D assets: JSON out, meaningful exit codes.
 
+diavolo is part of [Machin Technologies](https://machin-technologies.intrane.fr/), 3D tools your coding agent can drive.
+
 ## Where it fits
 
 diavolo does not model. Make the asset with whatever you like, then point
@@ -15,6 +17,8 @@ diavolo at the glTF that came out.
 | [Blender](https://www.blender.org) | full 3D application, scriptable | model, rig, animate, final renders |
 | [Angelo](https://github.com/call-me-sensei-app/angelo) | Blender fork for AI agents | the same, with tools and checks for agents |
 | [Sculta](https://github.com/wrong-nebula/sculta) | small Rust modeling engine for agents (GPL-3.0) | build geometry from code; it has its own lint and renderer |
+| [ossature](https://github.com/javimosch/ossature) | auto-rigging for humanoid characters, for coding agents | rig a character (skeleton, skin weights, humanoid bone names) |
+| [elan](https://github.com/javimosch/elan) | animation clips from poses, for coding agents | make and edit animation, face animation included |
 | **diavolo** | checker and viewer, not a modeller | check the exported file, and what an export changed |
 
 If the tool that made a model already checks what you care about, that may be
@@ -29,7 +33,7 @@ scene) Sculta 0.4.7.
 - **Coverage: 25 of 31 (81%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
   command line: read it, inspect it, check it, see it, compare it, fix small things, check it against an engine's
   budget. Modeling, sculpting, cloth and other simulation, Cycles, AI media and the chat UI are left out of the 31 on
-  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. Six rows are not done and left out on purpose: three belong to other tools (animation clips and
+  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. Six rows are not done and left out on purpose (see the *why* below): three belong to other tools (animation clips and
   face animation to elan, humanoid rig bone names to ossature) two are not worth the code (cross-section,
   convert) and one needs a geometry writer (welding vertices). The list, the status of
   each row and the next slices are in [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -38,6 +42,20 @@ scene) Sculta 0.4.7.
   triangles) it is 1.25 s against 3.0 s for the whole process, but a Blender or Angelo that is already running takes
   about as long as diavolo's whole run, with the same memory: there the gain is start-up only. Details, limits and how
   to rerun are in [Compared with Blender and Angelo](#compared-with-blender-and-angelo).
+
+### Why some of Angelo's features are not here
+
+- **Animation, face animation (morph targets) and humanoid bone names.** Angelo has them, and a model checker should not
+  grow a second animation tool. They already exist as agent-first command line tools in the same family:
+  [elan](https://github.com/javimosch/elan) makes animation clips from poses and
+  [ossature](https://github.com/javimosch/ossature) rigs humanoid characters, bone names included. diavolo only reads
+  what they write: `inspect` lists clips and their length and morph target names, and the rig checks (weights, joints,
+  hierarchy) run on any skinned file, so it can verify what they export.
+- **Cross-section.** `silhouette` and `shot` answer the same questions an agent has, for far less code.
+- **Welding vertices and converting formats.** These write new geometry, which diavolo could not do (it only reads and
+  wraps). A geometry writer is being added for them.
+
+The whole family is at [Machin Technologies](https://machin-technologies.intrane.fr/).
 
 ## For agents
 

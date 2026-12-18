@@ -6,6 +6,8 @@ Where it fits: diavolo does not model. It checks glTF files made by other tools 
 
 Coverage and speed: 25 of 31 (81%) of the Angelo capabilities that make sense on a model file from a command line (6 of 31 left out on purpose: animation and humanoid rigging belong to elan and ossature, cross-section and convert are not worth the code, welding needs a geometry writer; modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 7 to 25 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
 
+Part of Machin Technologies (https://machin-technologies.intrane.fr/). Animation and humanoid rigging are left to elan (https://github.com/javimosch/elan) and ossature (https://github.com/javimosch/ossature); diavolo reads and checks what they export.
+
 Install (checksum verified, to ~/.local/bin):
 
     curl -fsSL https://github.com/javimosch/diavolo/releases/latest/download/install.sh | sh
