@@ -99,7 +99,8 @@ func guide() {
     println("   \"vehicles\":[{\"id\":\"v\",\"at\":[x,y],\"yaw\":deg,\"size\":[len,width]}]}")
     println("     instead of size: \"model\":\"car.glb\" (+x is the nose). Moving: \"from\":[x,y],\"to\":[x,y],\"t\":[t0,t1]")
     println("     yaw 0 faces +x, 90 faces -y; without yaw a moving vehicle faces where it goes")
-    println("  codes: object_overlap, object_on_road, outside_map, vehicle_overlap, vehicle_in_object,")
+    println("  an object with "yaw" (degrees, the same direction as render) covers the cells whose centres fall inside the turned rectangle
+  codes: object_overlap, object_on_road, outside_map, vehicle_overlap, vehicle_in_object,")
     println("  vehicle_off_road, vehicle_across_road, vehicle_over_centre; blocks[] gives coverage between roads")
     println("  (15 listed per code; counts[] has the totals)")
 }

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.3
+
+- `scene`: an object's `yaw` is used. A turned rectangle covers the cells whose centres are inside it (same direction as `render`),
+  so rotated lots stop reporting overlaps with the lots beside them. Found on a terroir city layout (163 false hits).
+
 ## 0.18.2
 
 - `--retro` fog thinned to a fifth: at city scale the first value hid the whole city.

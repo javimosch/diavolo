@@ -239,13 +239,37 @@ func scene(path, models) (out, code) {
         names = append(names, id)
         on_road := 0
         outside := 0
+        // a turned rectangle covers the cells whose centres fall inside it, in the same direction render draws yaw
+        turn := len(o.cells) == 0 && o.yaw != 0.0
+        tyc := cos(o.yaw * 3.14159265358979 / 180.0)
+        tys := sin(o.yaw * 3.14159265358979 / 180.0)
+        tox := float(o.at[0]) + float(cols) / 2.0
+        toy := float(o.at[1]) + float(rows) / 2.0
+        spread := 0
+        if turn {
+            spread = int(ceil(sqrt(float(cols*cols + rows*rows)) / 2.0)) + 1
+            if spread * 2 > 4000 { spread = 2000 }
+        }
         y := 0
-        while y < rows {
+        if turn { y = (rows / 2) - spread }
+        yend := rows
+        if turn { yend = (rows / 2) + spread + 1 }
+        while y < yend {
             x := 0
-            while x < cols {
+            if turn { x = (cols / 2) - spread }
+            xend := cols
+            if turn { xend = (cols / 2) + spread + 1 }
+            while x < xend {
                 gx := o.at[0] + x
                 gy := o.at[1] + y
                 x = x + 1
+                if turn {
+                    tdx := float(gx) + 0.5 - tox
+                    tdy := float(gy) + 0.5 - toy
+                    tlx := tdx*tyc - tdy*tys
+                    tly := tdx*tys + tdy*tyc
+                    if abs(tlx) > float(cols) / 2.0 || abs(tly) > float(rows) / 2.0 { continue }
+                }
                 if len(o.cells) > 0 {
                     ch := substr(o.cells[y], x-1, x)
                     if ch == "." || ch == " " || ch == "" { continue }

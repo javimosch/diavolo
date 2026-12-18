@@ -199,6 +199,17 @@ with tempfile.TemporaryDirectory() as d:
     run("shot", os.path.join(d, "glow.glb"), "-o", b, "--size", "128", "--views", "34", "--no-labels")
     pd = run("diff", a, b)
     expect("emissive light shows in shot", pd.returncode == 2 and json.loads(pd.stdout)["changed_pct"] > 5, pd.stdout)
+    # a turned object covers the cells it covers, not its box
+    def overlaps(objs):
+        pj = os.path.join(d, "yaw.json")
+        json.dump({"size": [40, 40], "objects": objs}, open(pj, "w"))
+        pr = run("scene", pj)
+        return [i["code"] for i in json.loads(pr.stdout)["issues"]] if "issues" in json.loads(pr.stdout) else json.loads(pr.stdout)
+    bar = {"id": "bar", "at": [10, 10], "size": [10, 2]}
+    other = {"id": "c", "at": [10, 10], "size": [3, 3]}
+    expect("a flat bar overlaps the cube", "object_overlap" in overlaps([bar, other]), str(overlaps([bar, other])))
+    expect("the same bar turned 90 degrees does not", "object_overlap" not in overlaps([dict(bar, yaw=90), other]), str(overlaps([dict(bar, yaw=90), other])))
+    expect("turned objects still collide with what they cross", "object_overlap" in overlaps([dict(bar, yaw=90), {"id": "d", "at": [13, 8], "size": [4, 4]}]), "cross")
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):
