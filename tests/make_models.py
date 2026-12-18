@@ -32,7 +32,7 @@ def box(sx, sy, sz):
     return pos, uv, idx
 
 
-def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, twin=False, tex_size=(4, 4)):
+def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, twin=False, tex_size=(4, 4), split=False):
     """parts: (name, size, translation); uv_fn(name, uv) gives the coordinates, or None for no TEXCOORD_0"""
     blob = bytearray()
     g = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": []}], "nodes": [], "meshes": [], "accessors": [], "bufferViews": []}
@@ -52,6 +52,8 @@ def model(parts, textured=True, uv_fn=None, flip=False, drop=0, mirror=False, tw
 
     for name, size, at in parts:
         pos, uv, idx = box(*size)
+        if split:
+            pos, uv, idx = [pos[i] for i in idx], [uv[i] for i in idx], list(range(len(idx)))
         if flip:
             idx = [idx[k + o] for k in range(0, len(idx), 3) for o in (0, 2, 1)]
         if drop:
@@ -205,7 +207,7 @@ CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("s
          ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), []),
          ("npot", house(tex_size=(5, 3)), []),
          ("uv_mirror", house(uv_fn=mirror_face), []), ("uv_tight", house(uv_fn=atlas(0.0005)), []), ("uv_spaced", house(uv_fn=atlas(0.04)), []),
-         ("overlap", house(gap=-0.3), []), ("roof_dense", house(uv_fn=shrink_roof), [])]
+         ("split", house(split=True), []), ("overlap", house(gap=-0.3), []), ("roof_dense", house(uv_fn=shrink_roof), [])]
 
 
 def main(out):

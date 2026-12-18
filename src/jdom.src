@@ -1,0 +1,195 @@
+// A small JSON document tree, for tools that rewrite a glTF file. Nodes live in parallel lists; a node is an index.
+// kind: 0 null, 1 boolean, 2 number, 3 string, 4 array, 5 object. Numbers keep their original text.
+
+type JDoc struct {
+    kind []int
+    text []string
+    keys [][]string
+    kids [][]int
+}
+
+func new_doc() (d) {
+    d = JDoc{kind: make([]int, 0), text: make([]string, 0), keys: make([][]string, 0), kids: make([][]int, 0)}
+}
+
+func jnode(d, kind, text) (out, idx) {
+    out = d
+    idx = len(out.kind)
+    out.kind = append(out.kind, kind)
+    out.text = append(out.text, text)
+    out.keys = append(out.keys, make([]string, 0))
+    out.kids = append(out.kids, make([]int, 0))
+}
+
+func jskip(b, pos) (p) {
+    p = pos
+    while p < len(b) && is_space(byte_at(b, p)) { p = p + 1 }
+}
+
+// the string starting at the quote at pos: its text, and the position after the closing quote
+func jstring(b, pos) (s, p) {
+    p = pos + 1
+    plain := true
+    while p < len(b) && byte_at(b, p) != 34 {
+        if byte_at(b, p) == 92 {
+            plain = false
+            p = p + 1
+        }
+        p = p + 1
+    }
+    raw := bytes_sub(b, pos + 1, p)
+    p = p + 1
+    if plain {
+        s = bytes_str(raw)
+    } else {
+        s = parse("{\"v\":\"" + bytes_str(raw) + "\"}", Named2{}).v
+    }
+}
+
+func jvalue(d, b, pos) (out, p, idx) {
+    out = d
+    p = jskip(b, pos)
+    idx = -1
+    if p >= len(b) { return out, p, idx }
+    c := byte_at(b, p)
+    if c == 123 || c == 91 {
+        kind := 4
+        close := 93
+        if c == 123 {
+            kind = 5
+            close = 125
+        }
+        out, idx = jnode(out, kind, "")
+        p = p + 1
+        while p < len(b) {
+            p = jskip(b, p)
+            if p >= len(b) { break }
+            if byte_at(b, p) == close {
+                p = p + 1
+                break
+            }
+            if byte_at(b, p) == 44 {
+                p = p + 1
+                continue
+            }
+            key := ""
+            if kind == 5 {
+                key, p = jstring(b, p)
+                p = jskip(b, p)
+                p = p + 1
+            }
+            child := -1
+            out, p, child = jvalue(out, b, p)
+            if child < 0 { break }
+            out.kids[idx] = append(out.kids[idx], child)
+            if kind == 5 { out.keys[idx] = append(out.keys[idx], key) }
+        }
+        return out, p, idx
+    }
+    if c == 34 {
+        s := ""
+        s, p = jstring(b, p)
+        out, idx = jnode(out, 3, s)
+        return out, p, idx
+    }
+    q := p
+    while q < len(b) && byte_at(b, q) != 44 && byte_at(b, q) != 93 && byte_at(b, q) != 125 && !is_space(byte_at(b, q)) { q = q + 1 }
+    tok := bytes_str(bytes_sub(b, p, q))
+    p = q
+    kind := 2
+    if tok == "true" || tok == "false" { kind = 1 }
+    if tok == "null" { kind = 0 }
+    out, idx = jnode(out, kind, tok)
+}
+
+// parse a JSON text into a new document; the root is node 0
+func jparse(text) (d) {
+    d = new_doc()
+    d, p, root := jvalue(d, bytes(text), 0)
+}
+
+// parse a JSON text into an existing document; the index of its root
+func jadd(d, text) (out, idx) {
+    pp := 0
+    out, pp, idx = jvalue(d, bytes(text), 0)
+}
+
+func jdump(d, n) (s) {
+    k := d.kind[n]
+    if k == 3 { return json(d.text[n]) }
+    if k < 4 { return d.text[n] }
+    parts := make([]string, 0)
+    i := 0
+    while i < len(d.kids[n]) {
+        if k == 5 { parts = append(parts, json(d.keys[n][i]) + ":" + jdump(d, d.kids[n][i])) } else { parts = append(parts, jdump(d, d.kids[n][i])) }
+        i = i + 1
+    }
+    if k == 4 { s = "[" + join(parts, ",") + "]" } else { s = "{" + join(parts, ",") + "}" }
+}
+
+// the child of an object by key, or -1
+func jget(d, n, key) (idx) {
+    idx = -1
+    if n < 0 || d.kind[n] != 5 { return idx }
+    i := 0
+    while i < len(d.keys[n]) {
+        if d.keys[n][i] == key { return d.kids[n][i] }
+        i = i + 1
+    }
+}
+
+func jlen(d, n) (c) {
+    c = 0
+    if n >= 0 && d.kind[n] >= 4 { c = len(d.kids[n]) }
+}
+
+func jat(d, n, i) (idx) {
+    idx = -1
+    if n >= 0 && d.kind[n] >= 4 && i >= 0 && i < len(d.kids[n]) { idx = d.kids[n][i] }
+}
+
+func jint(d, n, def) (v) {
+    v = def
+    if n >= 0 && d.kind[n] == 2 { v = int(parse_float(d.text[n])) }
+}
+
+// set a key of an object to a child node (replacing the old one)
+func jset(d, n, key, child) (out) {
+    out = d
+    i := 0
+    while i < len(out.keys[n]) {
+        if out.keys[n][i] == key {
+            out.kids[n][i] = child
+            return out
+        }
+        i = i + 1
+    }
+    out.keys[n] = append(out.keys[n], key)
+    out.kids[n] = append(out.kids[n], child)
+}
+
+func jdel(d, n, key) (out) {
+    out = d
+    ks := make([]string, 0)
+    cs := make([]int, 0)
+    i := 0
+    while i < len(out.keys[n]) {
+        if out.keys[n][i] != key {
+            ks = append(ks, out.keys[n][i])
+            cs = append(cs, out.kids[n][i])
+        }
+        i = i + 1
+    }
+    out.keys[n] = ks
+    out.kids[n] = cs
+}
+
+func jpush(d, n, child) (out) {
+    out = d
+    out.kids[n] = append(out.kids[n], child)
+}
+
+func jsetint(d, n, v) (out) {
+    out = d
+    out.text[n] = str(v)
+}

@@ -152,6 +152,43 @@ with tempfile.TemporaryDirectory() as d:
     expect("a bigger level is not", rc == 2 and r["issues"][0]["code"] == "lod_not_smaller", str(r))
     rc, r = j("lods", os.path.join(d, "good.glb"), os.path.join(d, "too_big.glb"))
     expect("a level of another size", rc == 2 and "lod_size_changed" in [i["code"] for i in r["issues"]], str(r))
+    # writing files: weld and convert
+    sys.path.insert(0, here)
+    import make_models
+    sp, wl = os.path.join(d, "split.glb"), os.path.join(d, "welded.glb")
+    p = run("weld", sp, "-o", wl)
+    r = json.loads(p.stdout)
+    expect("weld merges identical vertices", p.returncode == 0 and r["vertices_before"] == 72 and r["vertices_after"] == 48 and r["primitives_changed"] == 2, p.stdout[:400])
+    expect("weld makes the file smaller", r["bytes_after"] < r["bytes_before"], p.stdout[:400])
+    q = run("check", wl, "--against", sp)
+    expect("a welded model is the same model", q.returncode == 0, q.stdout[:500])
+    expect("a welded model still renders", run("shot", wl, "-o", os.path.join(d, "w.png"), "--size", "128").returncode == 0, "shot")
+    qi = json.loads(run("inspect", wl).stdout)
+    expect("weld keeps materials and images", qi["counts"]["materials"] == 1 and qi["counts"]["images"] == 1 and qi["tris"] == 24, str(qi["counts"]))
+    p2 = run("weld", wl, "-o", os.path.join(d, "welded2.glb"))
+    expect("welding again changes nothing", json.loads(p2.stdout)["primitives_changed"] == 0, p2.stdout[:300])
+    expect("weld keeps a skinned model readable", run("check", os.path.join(d, "rig_ok.glb")).returncode == 0 and run("weld", os.path.join(d, "rig_ok.glb"), "-o", os.path.join(d, "rig_w.glb")).returncode == 0 and run("check", os.path.join(d, "rig_w.glb")).returncode == 0, "rig")
+    for bad in ("tests/data/angelo_draco.glb", "tests/data/angelo_meshopt.glb"):
+        pb = run("weld", os.path.join(os.path.dirname(here), bad), "-o", os.path.join(d, "no.glb"))
+        expect("weld refuses compressed " + bad, pb.returncode == 1 and "error" in pb.stdout, pb.stdout[:200])
+    # convert: a .gltf with a separate .bin and a separate picture becomes one .glb, and back
+    g = json.load(open(os.path.join(d, "separate.gltf")))
+    g["images"] = [{"uri": "tex.png"}]
+    g["bufferViews"] = [v for v in g["bufferViews"]]
+    open(os.path.join(d, "tex.png"), "wb").write(make_models.png(4, 4))
+    json.dump(g, open(os.path.join(d, "outside.gltf"), "w"))
+    gl = os.path.join(d, "outside.glb")
+    p = run("convert", os.path.join(d, "outside.gltf"), "-o", gl)
+    r = json.loads(p.stdout)
+    expect("convert to glb", p.returncode == 0 and r["images_embedded"] == 1 and r["buffers_joined"] == 1, p.stdout[:300])
+    qi = json.loads(run("inspect", gl).stdout)
+    expect("the picture is inside the glb", qi["images"][0]["size"] == "4x4" and qi["images"][0]["mime"] == "\"image/png\"" or qi["images"][0]["mime"] == "image/png", str(qi["images"]))
+    expect("converted model is the same model", run("check", gl, "--against", os.path.join(d, "good.glb")).returncode == 0, run("check", gl, "--against", os.path.join(d, "good.glb")).stdout[:300])
+    back = os.path.join(d, "back.gltf")
+    p = run("convert", gl, "-o", back)
+    expect("convert to gltf", p.returncode == 0 and os.path.exists(os.path.join(d, "back.bin")), p.stdout[:300])
+    expect("and back is readable", run("check", back, "--against", os.path.join(d, "good.glb")).returncode == 0, run("check", back, "--against", os.path.join(d, "good.glb")).stdout[:300])
+    expect("convert refuses the same kind", run("convert", gl, "-o", os.path.join(d, "x.glb")).returncode == 1, "same")
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):

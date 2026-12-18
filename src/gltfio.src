@@ -1,0 +1,569 @@
+// diavolo convert and weld: writing glTF files. convert changes how a model is stored (.gltf with files, or one .glb);
+// weld merges identical vertices and drops data nothing uses. Both read the file as a JSON tree plus its binary data and
+// write a new file; the original is never touched.
+
+func gio_fail(msg) {
+    println("{\"error\":" + json(msg) + "}")
+    quit(1)
+}
+
+// the JSON text and the binary chunk of a .glb, or the text of a .gltf
+func gio_read(path) (js, bin, err) {
+    err = ""
+    js = ""
+    bin = bytes("")
+    b := read_file_bytes(path)
+    if len(b) == 0 {
+        err = "cannot read the file"
+        return js, bin, err
+    }
+    if len(b) >= 20 && u32(b, 0) == 1179937895 {
+        n := u32(b, 12)
+        if n < 2 || 20 + n > len(b) {
+            err = "truncated glb"
+            return js, bin, err
+        }
+        js = bytes_str(bytes_sub(b, 20, 20 + n))
+        if 28 + n <= len(b) {
+            blen := u32(b, 20 + n)
+            if 28 + n + blen > len(b) {
+                err = "truncated glb"
+                return js, bin, err
+            }
+            bin = bytes_sub(b, 28 + n, 28 + n + blen)
+        }
+    } else {
+        js = bytes_str(b)
+    }
+    js = trim(js)
+    if !has_prefix(js, "{") || !json_valid(js) || field(js, ".asset") == "" { err = "not a glTF 2.0 or glb file" }
+}
+
+func pad4(b) (out) {
+    out = b
+    n := (4 - len(b) % 4) % 4
+    if n > 0 { out = bytes_concat(b, from_hex("00000000"[0:n * 2])) }
+}
+
+// a .glb file: the JSON text padded with spaces, and the binary chunk
+func glb_bytes(js, bin) (out) {
+    jb := bytes(js)
+    while len(jb) % 4 != 0 { jb = bytes_concat(jb, bytes(" ")) }
+    bb := pad4(bin)
+    total := 12 + 8 + len(jb)
+    if len(bb) > 0 { total = total + 8 + len(bb) }
+    out = bytes_concat(bytes_concat(from_hex("676c5446"), bytes_concat(le32(2), le32(total))), bytes_concat(le32(len(jb)), bytes_concat(from_hex("4a534f4e"), jb)))
+    if len(bb) > 0 { out = bytes_concat(out, bytes_concat(bytes_concat(le32(len(bb)), from_hex("42494e00")), bb)) }
+}
+
+func mime_of(path) (m) {
+    m = ""
+    p := to_lower(path)
+    if has_suffix(p, ".png") { m = "image/png" }
+    if has_suffix(p, ".jpg") || has_suffix(p, ".jpeg") { m = "image/jpeg" }
+    if has_suffix(p, ".webp") { m = "image/webp" }
+}
+
+func base_of(path) (b) {
+    parts := split(path, "/")
+    b = parts[len(parts) - 1]
+}
+
+// diavolo convert in.gltf -o out.glb   |   in.glb -o out.gltf
+func convert_cli(a) {
+    src := a[2]
+    out := ""
+    i := 3
+    while i < len(a) {
+        if a[i] == "-o" && i + 1 < len(a) {
+            out = a[i+1]
+            i = i + 2
+        } else {
+            gio_fail("usage: diavolo convert in.gltf -o out.glb (or in.glb -o out.gltf)")
+        }
+    }
+    if out == "" { gio_fail("usage: diavolo convert in.gltf -o out.glb (or in.glb -o out.gltf)") }
+    to_glb := has_suffix(out, ".glb")
+    if !to_glb && !has_suffix(out, ".gltf") { gio_fail("the output must end in .glb or .gltf") }
+    from_glb := has_suffix(src, ".glb")
+    if from_glb == to_glb { gio_fail("the input and the output are already the same kind") }
+    js, bin, err := gio_read(src)
+    if err != "" { gio_fail(src + ": " + err) }
+    d := jparse(js)
+    bufs := jget(d, 0, "buffers")
+    views := jget(d, 0, "bufferViews")
+    images := jget(d, 0, "images")
+    nb := jlen(d, bufs)
+    if nb > 0 && contains(js, "EXT_meshopt_compression") { gio_fail("meshopt compressed files cannot be converted yet") }
+    if to_glb {
+        // one binary chunk: every buffer in turn, then every image that was a file
+        all := bytes("")
+        base := make([]int, 0)
+        k := 0
+        while k < nb {
+            bo := jat(d, bufs, k)
+            data := bin
+            uri := jget(d, bo, "uri")
+            if uri >= 0 { data = load_uri(src, d.text[uri]) }
+            if len(data) == 0 { gio_fail("buffer " + str(k) + " cannot be read") }
+            all = pad4(all)
+            base = append(base, len(all))
+            all = bytes_concat(all, data)
+            k = k + 1
+        }
+        k = 0
+        while k < jlen(d, views) {
+            vo := jat(d, views, k)
+            bi := jint(d, jget(d, vo, "buffer"), 0)
+            if bi < 0 || bi >= len(base) { gio_fail("bufferView " + str(k) + " points at a buffer that does not exist") }
+            off := jint(d, jget(d, vo, "byteOffset"), 0)
+            d, n1 := jadd(d, str(off + base[bi]))
+            d = jset(d, vo, "byteOffset", n1)
+            d, n2 := jadd(d, "0")
+            d = jset(d, vo, "buffer", n2)
+            k = k + 1
+        }
+        k = 0
+        embedded := 0
+        while k < jlen(d, images) {
+            io := jat(d, images, k)
+            uri := jget(d, io, "uri")
+            if uri >= 0 {
+                data := load_uri(src, d.text[uri])
+                if len(data) == 0 { gio_fail("image " + str(k) + " cannot be read: " + d.text[uri]) }
+                mime := mime_of(d.text[uri])
+                if has_prefix(d.text[uri], "data:") { mime = split(d.text[uri], ";")[0][5:] }
+                if mime == "" { gio_fail("image " + str(k) + " is not a PNG, JPEG or WebP file") }
+                all = pad4(all)
+                d, vi := jadd(d, "{\"buffer\":0,\"byteOffset\":" + str(len(all)) + ",\"byteLength\":" + str(len(data)) + "}")
+                if views < 0 {
+                    d, views = jadd(d, "[]")
+                    d = jset(d, 0, "bufferViews", views)
+                }
+                d = jpush(d, views, vi)
+                all = bytes_concat(all, data)
+                d = jdel(d, io, "uri")
+                d, nv := jadd(d, str(jlen(d, views) - 1))
+                d = jset(d, io, "bufferView", nv)
+                d, nm := jadd(d, json(mime))
+                d = jset(d, io, "mimeType", nm)
+                embedded = embedded + 1
+            }
+            k = k + 1
+        }
+        d, nbuf := jadd(d, "[{\"byteLength\":" + str(len(pad4(all))) + "}]")
+        if nb > 0 || len(all) > 0 { d = jset(d, 0, "buffers", nbuf) }
+        wrote := write_file_bytes(out, glb_bytes(jdump(d, 0), all))
+        if wrote < 0 { gio_fail("cannot write " + out) }
+        println("{\"file\":" + json(out) + ",\"format\":\"glb\",\"buffers_joined\":" + str(nb) + ",\"images_embedded\":" + str(embedded) + ",\"bytes\":" + str(file_size(out)) + "}")
+        quit(0)
+    }
+    // .glb to .gltf: the binary chunk becomes a file next to the output
+    if nb != 1 { gio_fail("a .glb has exactly one buffer") }
+    binname := replace(base_of(out), ".gltf", ".bin")
+    if write_file_bytes(replace(out, ".gltf", ".bin"), pad4(bin)) < 0 { gio_fail("cannot write the .bin next to " + out) }
+    bo := jat(d, bufs, 0)
+    d, nu := jadd(d, json(binname))
+    d = jset(d, bo, "uri", nu)
+    if write_file(out, jdump(d, 0)) < 0 { gio_fail("cannot write " + out) }
+    println("{\"file\":" + json(out) + ",\"format\":\"gltf\",\"bin\":" + json(binname) + ",\"bytes\":" + str(file_size(out) + file_size(replace(out, ".gltf", ".bin"))) + "}")
+    quit(0)
+}
+
+// ---- weld ----
+
+func round4(n) (r) {
+    r = (n + 3) / 4 * 4
+}
+
+// the value nodes that name an accessor anywhere in the file
+func accessor_refs(d) (refs) {
+    refs = make([]int, 0)
+    meshes := jget(d, 0, "meshes")
+    m := 0
+    while m < jlen(d, meshes) {
+        prims := jget(d, jat(d, meshes, m), "primitives")
+        p := 0
+        while p < jlen(d, prims) {
+            pr := jat(d, prims, p)
+            attrs := jget(d, pr, "attributes")
+            k := 0
+            while k < jlen(d, attrs) {
+                refs = append(refs, jat(d, attrs, k))
+                k = k + 1
+            }
+            if jget(d, pr, "indices") >= 0 { refs = append(refs, jget(d, pr, "indices")) }
+            tg := jget(d, pr, "targets")
+            t := 0
+            while t < jlen(d, tg) {
+                to := jat(d, tg, t)
+                k = 0
+                while k < jlen(d, to) {
+                    refs = append(refs, jat(d, to, k))
+                    k = k + 1
+                }
+                t = t + 1
+            }
+            p = p + 1
+        }
+        m = m + 1
+    }
+    anims := jget(d, 0, "animations")
+    a := 0
+    while a < jlen(d, anims) {
+        sm := jget(d, jat(d, anims, a), "samplers")
+        k := 0
+        while k < jlen(d, sm) {
+            so := jat(d, sm, k)
+            if jget(d, so, "input") >= 0 { refs = append(refs, jget(d, so, "input")) }
+            if jget(d, so, "output") >= 0 { refs = append(refs, jget(d, so, "output")) }
+            k = k + 1
+        }
+        a = a + 1
+    }
+    skins := jget(d, 0, "skins")
+    s := 0
+    while s < jlen(d, skins) {
+        r := jget(d, jat(d, skins, s), "inverseBindMatrices")
+        if r >= 0 { refs = append(refs, r) }
+        s = s + 1
+    }
+}
+
+func weld_cli(a) {
+    src := a[2]
+    out := ""
+    i := 3
+    while i < len(a) {
+        if a[i] == "-o" && i + 1 < len(a) {
+            out = a[i+1]
+            i = i + 2
+        } else {
+            gio_fail("usage: diavolo weld in.glb -o out.glb")
+        }
+    }
+    if out == "" || !has_suffix(out, ".glb") || !(has_suffix(src, ".glb") || has_suffix(src, ".gltf")) { gio_fail("usage: diavolo weld in.glb|in.gltf -o out.glb") }
+    js, bin, err := gio_read(src)
+    if err != "" { gio_fail(src + ": " + err) }
+    if contains(js, "KHR_draco_mesh_compression") || contains(js, "EXT_meshopt_compression") { gio_fail("compressed meshes (Draco, meshopt) cannot be welded yet") }
+    if contains(js, "\"sparse\"") { gio_fail("sparse accessors cannot be welded yet") }
+    d := jparse(js)
+    g := Gl{path: src, nodes: make([]string, 0), meshes: make([]string, 0), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: make([]string, 0), textures: make([]string, 0), bufs: make([]bytes, 0), slots: make([]int, 0), unpacked: make([]int, 0), filtered: make([]int, 0)}
+    buffers := elements(field(js, ".buffers"))
+    i = 0
+    while i < len(buffers) {
+        data := bin
+        uri := uri_of(buffers[i])
+        if uri != "" { data = load_uri(src, uri) }
+        if len(data) == 0 { gio_fail("buffer " + str(i) + " cannot be read") }
+        g.bufs = append(g.bufs, data)
+        i = i + 1
+    }
+    i = 0
+    while i < len(g.views) {
+        g.unpacked = append(g.unpacked, -1)
+        g.filtered = append(g.filtered, 0)
+        i = i + 1
+    }
+    meshes := jget(d, 0, "meshes")
+    accs := jget(d, 0, "accessors")
+    views := jget(d, 0, "bufferViews")
+    if meshes < 0 || accs < 0 || views < 0 { gio_fail("the file has no meshes") }
+    new_view := make([]int, 0)
+    new_data := make([]bytes, 0)
+    verts_before := 0
+    verts_after := 0
+    changed := 0
+    skipped := make([]string, 0)
+    m := 0
+    while m < jlen(d, meshes) {
+        prims := jget(d, jat(d, meshes, m), "primitives")
+        p := 0
+        while p < jlen(d, prims) {
+            pr := jat(d, prims, p)
+            where := "mesh " + str(m) + " primitive " + str(p)
+            p = p + 1
+            if jint(d, jget(d, pr, "mode"), 4) != 4 || jget(d, pr, "targets") >= 0 {
+                skipped = append(skipped, where + ": not a plain triangle list (lines, points or morph targets)")
+                continue
+            }
+            attrs := jget(d, pr, "attributes")
+            na := jlen(d, attrs)
+            names := d.keys[attrs]
+            aa := make([]Acc, 0)
+            ok := na > 0
+            k := 0
+            while k < na && ok {
+                q := accessor(g, jint(d, jat(d, attrs, k), -1))
+                if q.err != "" { ok = false }
+                aa = append(aa, q)
+                k = k + 1
+            }
+            if !ok {
+                skipped = append(skipped, where + ": an accessor cannot be read")
+                continue
+            }
+            nv := aa[0].count
+            k = 0
+            while k < na {
+                if aa[k].count != nv { ok = false }
+                k = k + 1
+            }
+            ix := jint(d, jget(d, pr, "indices"), -1)
+            idxs := make([]int, 0)
+            if ix >= 0 {
+                q := accessor(g, ix)
+                if q.err != "" || q.width != 1 || q.kind == 5126 { ok = false } else { idxs = read_indices(g, q) }
+            } else {
+                v := 0
+                while v < nv {
+                    idxs = append(idxs, v)
+                    v = v + 1
+                }
+            }
+            v := 0
+            while v < len(idxs) && ok {
+                if idxs[v] < 0 || idxs[v] >= nv { ok = false }
+                v = v + 1
+            }
+            if !ok {
+                skipped = append(skipped, where + ": bad accessors or indices")
+                continue
+            }
+            elem := make([]int, na)
+            k = 0
+            while k < na {
+                elem[k] = aa[k].width * aa[k].size
+                k = k + 1
+            }
+            remap := make([]int, nv)
+            v = 0
+            while v < nv {
+                remap[v] = -1
+                v = v + 1
+            }
+            ids := make(map[string]int)
+            from := make([]int, 0)
+            newidx := make([]int, len(idxs))
+            t := 0
+            while t < len(idxs) {
+                ov := idxs[t]
+                if remap[ov] < 0 {
+                    key := bytes("")
+                    k = 0
+                    while k < na {
+                        at := aa[k].offset + ov * aa[k].stride
+                        key = bytes_concat(key, bytes_sub(g.bufs[aa[k].buffer], at, at + elem[k]))
+                        k = k + 1
+                    }
+                    hk := to_hex(key)
+                    if has(ids, hk) {
+                        remap[ov] = ids[hk]
+                    } else {
+                        ids[hk] = len(from)
+                        remap[ov] = len(from)
+                        from = append(from, ov)
+                    }
+                }
+                newidx[t] = remap[ov]
+                t = t + 1
+            }
+            verts_before = verts_before + nv
+            verts_after = verts_after + len(from)
+            if len(from) == nv {
+                verts_after = verts_after + 0
+                continue
+            }
+            changed = changed + 1
+            // one new vertex buffer per attribute
+            k = 0
+            while k < na {
+                stride := round4(elem[k])
+                raw := alloc(len(from) * stride + 1)
+                f := 0
+                while f < len(from) {
+                    at := aa[k].offset + from[f] * aa[k].stride
+                    poke_bytes(raw, f * stride, bytes_sub(g.bufs[aa[k].buffer], at, at + elem[k]))
+                    z := elem[k]
+                    while z < stride {
+                        poke_u8(raw, f * stride + z, 0)
+                        z = z + 1
+                    }
+                    f = f + 1
+                }
+                blob := ptr_bytes(raw, len(from) * stride)
+                free(raw)
+                d, vn := jadd(d, "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":" + str(len(blob)) + ",\"byteStride\":" + str(stride) + ",\"target\":34962}")
+                d = jpush(d, views, vn)
+                vi := jlen(d, views) - 1
+                new_view = append(new_view, vi)
+                new_data = append(new_data, blob)
+                old := jat(d, accs, jint(d, jat(d, attrs, k), 0))
+                extra := ""
+                if jget(d, old, "normalized") >= 0 { extra = ",\"normalized\":" + jdump(d, jget(d, old, "normalized")) }
+                if names[k] == "POSITION" {
+                    lo := []float{1000000000.0, 1000000000.0, 1000000000.0}
+                    hi := []float{-1000000000.0, -1000000000.0, -1000000000.0}
+                    f = 0
+                    while f < len(from) {
+                        c := 0
+                        while c < 3 {
+                            x := read_comp(blob, f * stride + c * aa[k].size, aa[k].kind, false, false)
+                            lo[c] = fmin(lo[c], x)
+                            hi[c] = fmax(hi[c], x)
+                            c = c + 1
+                        }
+                        f = f + 1
+                    }
+                    extra = extra + ",\"min\":[" + str(lo[0]) + "," + str(lo[1]) + "," + str(lo[2]) + "],\"max\":[" + str(hi[0]) + "," + str(hi[1]) + "," + str(hi[2]) + "]"
+                }
+                d, an := jadd(d, "{\"bufferView\":" + str(vi) + ",\"componentType\":" + str(aa[k].kind) + ",\"count\":" + str(len(from)) + ",\"type\":" + jdump(d, jget(d, old, "type")) + extra + "}")
+                d = jpush(d, accs, an)
+                d, rn := jadd(d, str(jlen(d, accs) - 1))
+                d = jset(d, attrs, names[k], rn)
+                k = k + 1
+            }
+            // the new index buffer
+            isz := 4
+            ikind := 5125
+            if len(from) < 65535 {
+                isz = 2
+                ikind = 5123
+            }
+            raw := alloc(len(newidx) * isz + 1)
+            t = 0
+            while t < len(newidx) {
+                if isz == 2 { poke_u16(raw, t * 2, newidx[t]) } else { poke_u32(raw, t * 4, newidx[t]) }
+                t = t + 1
+            }
+            blob := ptr_bytes(raw, len(newidx) * isz)
+            free(raw)
+            d, vn := jadd(d, "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":" + str(len(blob)) + ",\"target\":34963}")
+            d = jpush(d, views, vn)
+            vi := jlen(d, views) - 1
+            new_view = append(new_view, vi)
+            new_data = append(new_data, blob)
+            d, an := jadd(d, "{\"bufferView\":" + str(vi) + ",\"componentType\":" + str(ikind) + ",\"count\":" + str(len(newidx)) + ",\"type\":\"SCALAR\"}")
+            d = jpush(d, accs, an)
+            d, rn := jadd(d, str(jlen(d, accs) - 1))
+            d = jset(d, pr, "indices", rn)
+        }
+        m = m + 1
+    }
+    // keep only what something points at: accessors, then the views they and the images use
+    refs := accessor_refs(d)
+    used := make([]int, jlen(d, accs))
+    i = 0
+    while i < len(refs) {
+        r := jint(d, refs[i], -1)
+        if r >= 0 && r < len(used) { used[r] = 1 }
+        i = i + 1
+    }
+    amap := make([]int, len(used))
+    kept := make([]int, 0)
+    i = 0
+    while i < len(used) {
+        amap[i] = -1
+        if used[i] == 1 {
+            amap[i] = len(kept)
+            kept = append(kept, jat(d, accs, i))
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < len(refs) {
+        r := jint(d, refs[i], -1)
+        if r >= 0 && r < len(amap) { d = jsetint(d, refs[i], amap[r]) }
+        i = i + 1
+    }
+    vused := make([]int, jlen(d, views))
+    vrefs := make([]int, 0)
+    i = 0
+    while i < len(kept) {
+        r := jget(d, kept[i], "bufferView")
+        if r >= 0 { vrefs = append(vrefs, r) }
+        i = i + 1
+    }
+    images := jget(d, 0, "images")
+    i = 0
+    while i < jlen(d, images) {
+        r := jget(d, jat(d, images, i), "bufferView")
+        if r >= 0 { vrefs = append(vrefs, r) }
+        i = i + 1
+    }
+    i = 0
+    while i < len(vrefs) {
+        r := jint(d, vrefs[i], -1)
+        if r >= 0 && r < len(vused) { vused[r] = 1 }
+        i = i + 1
+    }
+    vmap := make([]int, len(vused))
+    vkept := make([]int, 0)
+    i = 0
+    while i < len(vused) {
+        vmap[i] = -1
+        if vused[i] == 1 {
+            vmap[i] = len(vkept)
+            vkept = append(vkept, i)
+        }
+        i = i + 1
+    }
+    i = 0
+    while i < len(vrefs) {
+        r := jint(d, vrefs[i], -1)
+        if r >= 0 && r < len(vmap) { d = jsetint(d, vrefs[i], vmap[r]) }
+        i = i + 1
+    }
+    // the binary chunk: each kept view in turn
+    all := bytes("")
+    newviews := make([]int, 0)
+    i = 0
+    while i < len(vkept) {
+        vo := jat(d, views, vkept[i])
+        blob := bytes("")
+        found := false
+        j := 0
+        while j < len(new_view) {
+            if new_view[j] == vkept[i] {
+                blob = new_data[j]
+                found = true
+            }
+            j = j + 1
+        }
+        if !found {
+            bi := jint(d, jget(d, vo, "buffer"), 0)
+            off := jint(d, jget(d, vo, "byteOffset"), 0)
+            n := jint(d, jget(d, vo, "byteLength"), 0)
+            if bi < 0 || bi >= len(g.bufs) || off < 0 || n < 0 || off + n > len(g.bufs[bi]) { gio_fail("bufferView " + str(vkept[i]) + " reads past its buffer") }
+            blob = bytes_sub(g.bufs[bi], off, off + n)
+        }
+        all = pad4(all)
+        d, nb0 := jadd(d, "0")
+        d = jset(d, vo, "buffer", nb0)
+        d, nb1 := jadd(d, str(len(all)))
+        d = jset(d, vo, "byteOffset", nb1)
+        d, nb2 := jadd(d, str(len(blob)))
+        d = jset(d, vo, "byteLength", nb2)
+        all = bytes_concat(all, blob)
+        newviews = append(newviews, vo)
+        i = i + 1
+    }
+    d, na1 := jadd(d, "[" + join(strs_of(d, kept), ",") + "]")
+    d = jset(d, 0, "accessors", na1)
+    d, nv1 := jadd(d, "[" + join(strs_of(d, newviews), ",") + "]")
+    d = jset(d, 0, "bufferViews", nv1)
+    d, nbuf := jadd(d, "[{\"byteLength\":" + str(len(pad4(all))) + "}]")
+    d = jset(d, 0, "buffers", nbuf)
+    if write_file_bytes(out, glb_bytes(jdump(d, 0), all)) < 0 { gio_fail("cannot write " + out) }
+    println("{\"file\":" + json(out) + ",\"primitives_changed\":" + str(changed) + ",\"vertices_before\":" + str(verts_before) + ",\"vertices_after\":" + str(verts_after) + ",\"accessors_dropped\":" + str(len(used) - len(kept)) + ",\"views_dropped\":" + str(len(vused) - len(vkept)) + ",\"bytes_before\":" + str(file_size(src)) + ",\"bytes_after\":" + str(file_size(out)) + ",\"skipped\":" + json(skipped) + "}")
+    quit(0)
+}
+
+func strs_of(d, nodes) (out) {
+    out = make([]string, 0)
+    i := 0
+    while i < len(nodes) {
+        out = append(out, jdump(d, nodes[i]))
+        i = i + 1
+    }
+}
