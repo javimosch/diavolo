@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.16.0
+
+- A small glTF writer: a JSON tree (`jdom`) and a .glb assembler.
+- `diavolo weld in.glb -o out.glb`: merges vertices that are identical in every attribute, drops vertices and accessors
+  and buffer views nothing uses, and rewrites the binary chunk. The original is not touched. Draco and meshopt files, sparse
+  accessors, morph targets and non-triangle primitives are refused or skipped with a reason.
+- `diavolo convert in.gltf -o out.glb`: joins the buffers and embeds picture files; `in.glb -o out.gltf` splits the binary
+  chunk into a .bin. No pixels or vertices change. Texture resizing is not included.
+
 ## 0.15.0
 
 - Texture sanity in `check`: `texture_missing` (a map points at an image that cannot be read), `texture_blank` (a flat

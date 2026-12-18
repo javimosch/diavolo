@@ -46,8 +46,8 @@ Status: `done` (with the version), `next`, `later`, or `skipped` (with the reaso
 | 23 | Morph targets: count, names, the 52 ARKit face shapes | `check --morphs arkit` | skipped: face animation, elan's side; `inspect` lists morph target names |
 | 24 | Engine export read-back with budgets: web, Godot, Unity, Unreal profiles | `check --profile` | done 0.13 |
 | 25 | Fix origin and scale: put the origin at the base or centre, scale to a height | `fix` | done 0.13 |
-| 26 | Weld duplicate vertices, drop unused data | `fix` | skipped: needs a geometry writer (welding rewrites the buffers) |
-| 27 | Convert: .gltf to .glb and back, resize textures | `convert` | skipped: needs a GLB writer and image encoders for little gain |
+| 26 | Weld duplicate vertices, drop unused data | `weld` | done 0.16 |
+| 27 | Convert: .gltf to .glb and back (texture resizing is not included) | `convert` | done 0.16 |
 | 28 | LOD set check: each level smaller, same footprint | `check --lods` | done 0.15 |
 | 29 | Layout scenes from a JSON description and draw them | `scene` | done 0.4 (experimental) |
 | 30 | Agent tool surface: the tools callable directly by an external agent (Angelo: MCP and CLI) | `diavolo mcp` | done 0.14 |
@@ -77,3 +77,4 @@ Updated with each release.
 | 0.14.0 | 20 | 31 | 65% |
 | 0.14.0, 5 rows skipped (see the table) | 20 | 26 | 77% |
 | 0.15.0, 6 rows skipped | 25 | 25 | 100% of the counted rows, 81% of the 31 |
+| 0.16.0, 4 rows skipped | 27 | 27 | 100% of the counted rows, 87% of the 31 |

@@ -52,7 +52,7 @@ nav a{margin:0 8px}
 <p>If the tool that made a model already checks what you care about, that may be enough. diavolo has been tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and (one small scene) Sculta 0.4.7.</p>
 
 <h2>How much of Angelo, and how fast</h2>
-<p><b>Coverage: 25 of 31 (81%).</b> The list has 31 things from Angelo's release notes that make sense on a model file from a command line (read, inspect, check, see, compare, fix small things, check against an engine budget). Six are left out on purpose: animation, face animation and humanoid bone names belong to <a href="https://github.com/javimosch/elan">elan</a> (animation clips) and <a href="https://github.com/javimosch/ossature">ossature</a> (humanoid rigging), which diavolo only reads and checks; cross-section and convert are not worth the code, welding needs a geometry writer; welding needs a geometry writer. Counting them as not done, the share is 81%. Modeling, sculpting, simulation, Cycles, AI media and the chat UI are left out on purpose, so against all of Angelo the share is far smaller. <a href="https://github.com/javimosch/diavolo/blob/main/docs/ROADMAP.md">The list and the next slices</a>.</p>
+<p><b>Coverage: 27 of 31 (87%).</b> The list has 31 things from Angelo's release notes that make sense on a model file from a command line (read, inspect, check, see, compare, fix small things, check against an engine budget). Four are left out on purpose: animation, face animation and humanoid bone names belong to <a href="https://github.com/javimosch/elan">elan</a> (animation clips) and <a href="https://github.com/javimosch/ossature">ossature</a> (humanoid rigging), which diavolo only reads and checks; cross-section and convert are not worth the code, welding needs a geometry writer; welding needs a geometry writer. Counting them as not done, the share is 87%. Modeling, sculpting, simulation, Cycles, AI media and the chat UI are left out on purpose, so against all of Angelo the share is far smaller. <a href="https://github.com/javimosch/diavolo/blob/main/docs/ROADMAP.md">The list and the next slices</a>.</p>
 <p><b>Speed.</b> On 240 small models in one process: diavolo 0.22 s (0.065 s with 4 workers), Blender 5.2.4 1.7 s, Angelo 2.5.0 1.6 s, about 7 to 25 times faster. On one big plain mesh it is 2.5 times faster for the whole process, but an already running Blender or Angelo takes about as long as diavolo's whole run: there the gain is start-up only. <a href="https://github.com/javimosch/diavolo#compared-with-blender-and-angelo">Details and limits</a>.</p>
 
 <h2>Install</h2>
@@ -78,6 +78,7 @@ $ echo $?
 <div class="cards">
 <div class="card"><b>check</b>Size, triangles, parts, floating or missing pieces, texture coordinates, mesh health, rig, budgets (<code>--profile</code>), whole folders (<code>--jobs</code>).</div>
 <div class="card"><b>inspect</b>What is in the file: meshes, materials, images, skins, animations.</div>
+<div class="card"><b>weld, convert</b>Merge identical vertices and drop unused data; .gltf with files to one .glb and back.</div>
 <div class="card"><b>gap, density, lods</b>Across parts and files: gaps and overlaps, texel density, LOD sets.</div>
 <div class="card"><b>silhouette</b>Outline from five views, and how much two models overlap.</div>
 <div class="card"><b>mcp</b>The commands as MCP tools over stdio, for agents.</div>

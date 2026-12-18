@@ -30,12 +30,11 @@ scene) Sculta 0.4.7.
 
 ## How much of Angelo, and how fast
 
-- **Coverage: 25 of 31 (81%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
+- **Coverage: 27 of 31 (87%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
   command line: read it, inspect it, check it, see it, compare it, fix small things, check it against an engine's
   budget. Modeling, sculpting, cloth and other simulation, Cycles, AI media and the chat UI are left out of the 31 on
-  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. Six rows are not done and left out on purpose (see the *why* below): three belong to other tools (animation clips and
-  face animation to elan, humanoid rig bone names to ossature) two are not worth the code (cross-section,
-  convert) and one needs a geometry writer (welding vertices). The list, the status of
+  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. Four rows are not done and left out on purpose (see the *why* below): three belong to other tools (animation clips and
+  face animation to elan, humanoid rig bone names to ossature) and one is not worth the code (cross-section). The list, the status of
   each row and the next slices are in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Speed.** On 240 small models, one process: diavolo 0.22 s (0.065 s with 4 workers), Blender 5.2.4 1.7 s, Angelo
   2.5.0 1.6 s, each running the same work in one session; about 7 to 25 times faster. On one big plain mesh (653k
@@ -52,8 +51,9 @@ scene) Sculta 0.4.7.
   what they write: `inspect` lists clips and their length and morph target names, and the rig checks (weights, joints,
   hierarchy) run on any skinned file, so it can verify what they export.
 - **Cross-section.** `silhouette` and `shot` answer the same questions an agent has, for far less code.
-- **Welding vertices and converting formats.** These write new geometry, which diavolo could not do (it only reads and
-  wraps). A geometry writer is being added for them.
+
+Welding vertices and converting `.gltf` and `.glb` were left out at first because they write new files; diavolo now has a small
+glTF writer (`weld`, `convert`), so they are in. Texture resizing and compressed (Draco, meshopt) files are not.
 
 The whole family is at [Machin Technologies](https://machin-technologies.intrane.fr/).
 
@@ -78,6 +78,8 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo inspect model.glb                       what is in the file (materials, images, skins, animations, ...)
     diavolo fix in.glb -o out.glb --origin base --height 3
     diavolo silhouette model.glb [--against other.glb] [-o outlines.png]
+    diavolo weld in.glb -o out.glb                  merge identical vertices, drop unused data
+    diavolo convert in.gltf -o out.glb              .gltf with files to one .glb, or back
     diavolo gap model.glb partA partB [--max-gap m] [--max-overlap m]
     diavolo density model.glb [--tolerance 4]       texels per metre per part
     diavolo lods lod0.glb lod1.glb ...               each level smaller, same size

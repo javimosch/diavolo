@@ -4,7 +4,7 @@
 
 Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and Sculta 0.4.7.
 
-Coverage and speed: 25 of 31 (81%) of the Angelo capabilities that make sense on a model file from a command line (6 of 31 left out on purpose: animation and humanoid rigging belong to elan and ossature, cross-section and convert are not worth the code, welding needs a geometry writer; modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 7 to 25 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
+Coverage and speed: 27 of 31 (87%) of the Angelo capabilities that make sense on a model file from a command line (4 of 31 left out on purpose: animation and humanoid rigging belong to elan and ossature, cross-section is not worth the code; modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 7 to 25 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
 
 Part of Machin Technologies (https://machin-technologies.intrane.fr/). Animation and humanoid rigging are left to elan (https://github.com/javimosch/elan) and ossature (https://github.com/javimosch/ossature); diavolo reads and checks what they export.
 
@@ -16,6 +16,7 @@ Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` f
 
 Commands:
 
+- `diavolo weld in.glb -o out.glb`: merge identical vertices and drop unused data; `diavolo convert in.gltf -o out.glb` (or .glb to .gltf): change how it is stored
 - `diavolo gap model.glb a b [--max-gap m] [--max-overlap m]`: distance or overlap of two parts' boxes
 - `diavolo density model.glb`: texels per metre per part; `diavolo lods lod0.glb lod1.glb ...`: levels smaller, same size
 - `diavolo mcp`: the commands as Model Context Protocol tools over stdio
