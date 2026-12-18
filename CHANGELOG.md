@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.1
+
+- `check` notes mirrored faces in the texture (triangles wound the other way round than most of the part) and texture
+  islands closer than 4 texels to another island (colour bleeds across).
+
 ## 0.14.0
 
 - `diavolo silhouette model.glb [--against other.glb] [-o outlines.png]`: the outline from five fixed views (front, side,
