@@ -199,41 +199,6 @@ func block_soup() (s) {
 }
 
 // slot of a model in the library; 0 is the block, used when a file cannot be read
-// every picture at most side pixels across, by dropping rows and columns (nearest, like the old games)
-func cap_img(m, side) (r) {
-    r = m
-    if m.w <= side && m.h <= side { return r }
-    k := 1
-    while m.w / k > side || m.h / k > side { k = k + 1 }
-    nw := m.w / k
-    nh := m.h / k
-    px := make([]int, nw * nh)
-    al := make([]int, 0)
-    if len(m.a) > 0 { al = make([]int, nw * nh) }
-    y := 0
-    while y < nh {
-        x := 0
-        while x < nw {
-            px[y*nw+x] = m.px[(y*k)*m.w + x*k]
-            if len(m.a) > 0 { al[y*nw+x] = m.a[(y*k)*m.w + x*k] }
-            x = x + 1
-        }
-        y = y + 1
-    }
-    r = Img{w: nw, h: nh, px: px, a: al}
-}
-
-func cap_textures(s, side) (out) {
-    out = s
-    ims := make([]Img, 0)
-    i := 0
-    while i < len(s.images) {
-        ims = append(ims, cap_img(s.images[i], side))
-        i = i + 1
-    }
-    out.images = ims
-}
-
 func lib_get(lib, dir, name) (out, id) {
     out = lib
     id = 0
@@ -244,12 +209,11 @@ func lib_get(lib, dir, name) (out, id) {
     }
     s := new_soup()
     s.err = "path leaves the models folder"
-    if !has_prefix(name, "/") && !contains(name, "..") { s = load_soup(dir + "/" + name, true) }
+    if !has_prefix(name, "/") && !contains(name, "..") { s = load_soup_capped(dir + "/" + name, true, out.cap) }
     if s.err != "" {
         out.missing = append(out.missing, name + ": " + s.err)
     } else {
         id = len(out.soups)
-        if out.cap > 0 { s = cap_textures(s, out.cap) }
         out.soups = append(out.soups, s)
         out.files = append(out.files, name)
         rx := fmax(abs(s.lo[0]), abs(s.hi[0]))

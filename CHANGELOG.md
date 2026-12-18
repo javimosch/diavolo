@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.4
+
+- Pictures are cut to the size they are used at while they are unpacked, never held whole: `render --retro` (256 px) and the texture
+  sanity check (256 px sample) no longer decode a 512 px picture into an integer array and then shrink it.
+
 ## 0.18.3
 
 - `scene`: an object's `yaw` is used. A turned rectangle covers the cells whose centres are inside it (same direction as `render`),

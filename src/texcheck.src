@@ -46,7 +46,7 @@ func tex_check(g, path, images) (issues, notes) {
             issues = issue(issues, "texture_missing", label + " cannot be read (file missing, or outside its buffer)")
             continue
         }
-        im := decode_image(data)
+        im := decode_image_capped(data, 256)
         if im.w == 0 { continue }
         total := im.w * im.h
         step := 1

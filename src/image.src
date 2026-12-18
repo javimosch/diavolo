@@ -35,6 +35,11 @@ func image_size(b) (w, h) {
 
 // w == 0 means unsupported or damaged
 func decode_image(b) (m) {
+    m = decode_image_capped(b, 0)
+}
+
+// side above 0 keeps at most that many pixels across, dropping rows and columns while unpacking, so the full picture is never held
+func decode_image_capped(b, side) (m) {
     m = no_img()
     w, h := image_size(b)
     if w < 1 || h < 1 || w > 8192 || h > 8192 { return m }
@@ -43,23 +48,27 @@ func decode_image(b) (m) {
     ab := alloc(w * h)
     got := img_decode(src, len(b), pb, ab, w * h)
     if got > 0 {
-        px := make([]int, w * h)
-        i := 0
-        while i < w * h {
-            px[i] = peek_i32(pb, i * 4)
-            i = i + 1
+        k := 1
+        if side > 0 {
+            while w / k > side || h / k > side { k = k + 1 }
         }
+        nw := w / k
+        nh := h / k
+        px := make([]int, nw * nh)
         // an alpha table only when something is see-through: most textures have none
         al := make([]int, 0)
-        if got == 2 {
-            al = make([]int, w * h)
-            i = 0
-            while i < w * h {
-                al[i] = peek_u8(ab, i)
-                i = i + 1
+        if got == 2 { al = make([]int, nw * nh) }
+        y := 0
+        while y < nh {
+            x := 0
+            while x < nw {
+                px[y*nw+x] = peek_i32(pb, ((y*k)*w + x*k) * 4)
+                if got == 2 { al[y*nw+x] = peek_u8(ab, (y*k)*w + x*k) }
+                x = x + 1
             }
+            y = y + 1
         }
-        m = Img{w: w, h: h, px: px, a: al}
+        m = Img{w: nw, h: nh, px: px, a: al}
     }
     free(ab)
     free(pb)
