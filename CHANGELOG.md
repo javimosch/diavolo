@@ -2,6 +2,8 @@
 
 ## 0.14.1
 
+- (0.14.1 notes, tuned on 2,429 game assets: the mirrored-face note is only for a few turned-over triangles, under a quarter of
+  the part, since half is a mirrored model; the islands note only when a quarter or more of the islands are close.)
 - `check` notes mirrored faces in the texture (triangles wound the other way round than most of the part) and texture
   islands closer than 4 texels to another island (colour bleeds across).
 
