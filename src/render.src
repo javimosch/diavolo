@@ -179,6 +179,8 @@ func block_soup() (s) {
         if i % 3 == 0 {
             s.tex = append(s.tex, -1)
             s.alpha = append(s.alpha, 0.0)
+            s.emit = append(s.emit, -1)
+            s.glow = append(s.glow, 0.0)
         }
         i = i + 1
     }
