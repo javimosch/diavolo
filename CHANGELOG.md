@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1
+
+- `render --retro --orbit n` computes the ground once and frees each picture's memory (36 pictures of a 5M-triangle city had taken 22 GB).
+
 ## 0.18.0
 
 - `render --retro`: the cheap look of an old game. 640x360 unless `--size` is given, no supersampling, textures cut to 256 pixels by

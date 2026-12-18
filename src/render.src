@@ -390,13 +390,11 @@ func numbers(text) (v) {
 }
 
 // one picture of the scene from one camera; lib counts are added to
-func draw_frame(doc, lib, insts, cam, w, h, ss, fogk, steps, out) {
+func draw_frame(doc, gm, scale, lib, insts, cam, w, h, ss, fogk, steps, out) {
     view := look_view(cam, w*ss, h*ss)
     px := make([]int, view.w*view.h)
     zb := make([]float, view.w*view.h)
-    scale := 4
-    if doc.size[0]*doc.size[1] > 400000 { scale = 1 }
-    paint_ground(px, zb, view, ground_map(doc, scale), scale, fogk)
+    paint_ground(px, zb, view, gm, scale, fogk)
     p := make([]float, 9)
     uv := make([]float, 6)
     col := make([]float, 9)
@@ -592,10 +590,13 @@ func render_cli(a) {
         insts = append(insts, Inst{model: id, x: m.from[0] + (to[0]-m.from[0])*f, h: h0 + (h1-h0)*f, y: m.from[1] + (to[1]-m.from[1])*f, yaw: m.yaw})
     }
 
+    gscale := 4
+    if doc.size[0]*doc.size[1] > 400000 { gscale = 1 }
+    gm := ground_map(doc, gscale)
     frames := 0
     if retro && orbit > 0 { frames = orbit }
     if frames == 0 {
-        draw_frame(doc, lib, insts, cam, w, h, ss, fogk, steps, out)
+        draw_frame(doc, gm, gscale, lib, insts, cam, w, h, ss, fogk, steps, out)
     } else {
         // a full turn around the look point, one picture per step: out_0001.png, out_0002.png ...
         dx := cam.at[0] - cam.look[0]
@@ -607,7 +608,9 @@ func render_cli(a) {
             ang := a0 + 6.28318530718 * float(fr) / float(frames)
             c2 := RCam{at: []float{cam.look[0] + radius*cos(ang), cam.look[1] + radius*sin(ang), cam.at[2]}, look: cam.look, fov: cam.fov}
             name := replace(out, ".png", "") + "_" + pad4n(fr + 1) + ".png"
-            draw_frame(doc, lib, insts, c2, w, h, ss, fogk, steps, name)
+            arena {
+                draw_frame(doc, gm, gscale, lib, insts, c2, w, h, ss, fogk, steps, name)
+            }
             fr = fr + 1
         }
     }
