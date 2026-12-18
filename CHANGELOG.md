@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0
+
+- `render --retro`: the cheap look of an old game. 640x360 unless `--size` is given, no supersampling, textures cut to 256 pixels by
+  dropping rows and columns, light in four steps, distance fog, a dusk sky. `--orbit n` writes n pictures of a full turn
+  around the look point (`out_0001.png` ...).
+
 ## 0.17.0
 
 - `shot` and `render` draw emissive light: `emissiveFactor`, `KHR_materials_emissive_strength` and the emissive texture are added to the lit
