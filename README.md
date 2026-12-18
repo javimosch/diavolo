@@ -33,9 +33,9 @@ scene) Sculta 0.4.7.
   face animation to elan, humanoid rig bone names to ossature) two are not worth the code (cross-section,
   convert) and one needs a geometry writer (welding vertices). The list, the status of
   each row and the next slices are in [docs/ROADMAP.md](docs/ROADMAP.md).
-- **Speed.** On 240 small models, one process: diavolo 0.18 s (0.05 s with 4 workers), Blender 5.2.4 1.7 s, Angelo
-  2.5.0 1.6 s, each running the same work in one session; about 9 to 30 times faster. On one big plain mesh (653k
-  triangles) it is 1.2 s against 3.0 s for the whole process, but a Blender or Angelo that is already running takes
+- **Speed.** On 240 small models, one process: diavolo 0.22 s (0.065 s with 4 workers), Blender 5.2.4 1.7 s, Angelo
+  2.5.0 1.6 s, each running the same work in one session; about 7 to 25 times faster. On one big plain mesh (653k
+  triangles) it is 1.25 s against 3.0 s for the whole process, but a Blender or Angelo that is already running takes
   about as long as diavolo's whole run, with the same memory: there the gain is start-up only. Details, limits and how
   to rerun are in [Compared with Blender and Angelo](#compared-with-blender-and-angelo).
 
@@ -189,24 +189,24 @@ Read it with these limits:
 - Most of the other tools' time is Blender starting; a Blender that is already
   running does not pay it again.
 
-### Many files, and one big file (diavolo 0.11.0)
+### Many files, and one big file (diavolo 0.15.0; Blender and Angelo measured on 2026-12-17)
 
-The case that "a Blender that is already running" covers. Measured 2026-12-17 in the shared 8-core container the
+The case that "a Blender that is already running" covers. diavolo was re-measured with 0.15.0 on 2026-12-18 (it got a little slower as checks were added: 0.18 s with 0.11.0). Measured 2026-12-17 in the shared 8-core container the
 agents use, under load from other jobs (load average 4 to 11), so read the ratios, not the milliseconds. Blender 5.2.4
 and Angelo 2.5.0 each run [one session](bench/blender_batch.py) that does the same work as `diavolo check` (size, lowest
 point, triangle count) on every file; start-up is paid once.
 
 | | diavolo, 1 worker | diavolo, 4 workers | Blender 5.2.4 | Angelo 2.5.0 |
 |---|---|---|---|---|
-| 240 small models (24 test files, ten copies), whole process | 0.18 s | 0.05 s | 1.70 s | 1.60 s |
+| 240 small models (24 test files, ten copies), whole process | 0.22 s | 0.065 s | 1.70 s | 1.60 s |
 | the same, time inside the file loop only | | | 1.23 s | 1.12 s |
-| one synthetic 653k-triangle file, whole process | 1.2 s | | 3.0 s | 3.0 s |
+| one synthetic 653k-triangle file, whole process | 1.25 s | | 3.0 s | 3.0 s |
 | the same, import and check inside the session | | | 1.5 s | 1.2 s |
 | peak memory on the big file | 365 MB | | 354 MB | 366 MB |
 
 What it says:
 
-- On many small files diavolo is about 9 times faster than a running Blender or Angelo with one worker and about 30
+- On many small files diavolo is about 7 times faster than a running Blender or Angelo with one worker and about 25
   times with four. Most of Blender's time is per-file import work.
 - On one big plain mesh the gain is mostly Blender's start-up (2.5 times in total). Once the program is running, the
   import and check take about as long as diavolo's whole run, and memory is the same. diavolo's win is not there.
