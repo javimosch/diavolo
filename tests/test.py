@@ -188,6 +188,8 @@ with tempfile.TemporaryDirectory() as d:
     p = run("convert", gl, "-o", back)
     expect("convert to gltf", p.returncode == 0 and os.path.exists(os.path.join(d, "back.bin")), p.stdout[:300])
     expect("and back is readable", run("check", back, "--against", os.path.join(d, "good.glb")).returncode == 0, run("check", back, "--against", os.path.join(d, "good.glb")).stdout[:300])
+    pw = run("weld", os.path.join(d, "outside.gltf"), "-o", os.path.join(d, "outside_w.glb"))
+    expect("weld embeds picture files", pw.returncode == 0 and json.loads(pw.stdout)["images_embedded"] == 1 and json.loads(run("inspect", os.path.join(d, "outside_w.glb")).stdout)["images"][0]["size"] == "4x4", pw.stdout[:300])
     expect("convert refuses the same kind", run("convert", gl, "-o", os.path.join(d, "x.glb")).returncode == 1, "same")
     # budgets
     good = os.path.join(d, "good.glb")

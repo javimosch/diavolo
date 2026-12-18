@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- `weld` embeds picture files into the new .glb (found by welding 150 game assets: 4 had pictures next to the model and lost
+  them when the output was written elsewhere). The other 146 welded files matched their originals under `--against`.
+
 ## 0.16.0
 
 - A small glTF writer: a JSON tree (`jdom`) and a .glb assembler.

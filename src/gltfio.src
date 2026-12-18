@@ -450,6 +450,34 @@ func weld_cli(a) {
         }
         m = m + 1
     }
+    // pictures that are files next to the model go inside the new .glb, so the result can be moved
+    imgs := jget(d, 0, "images")
+    embedded := 0
+    i = 0
+    while i < jlen(d, imgs) {
+        io := jat(d, imgs, i)
+        i = i + 1
+        um := jget(d, io, "uri")
+        if um < 0 { continue }
+        data := load_uri(src, d.text[um])
+        mime := mime_of(d.text[um])
+        if has_prefix(d.text[um], "data:") { mime = split(d.text[um], ";")[0][5:] }
+        if len(data) == 0 || mime == "" {
+            skipped = append(skipped, "image " + str(i - 1) + " (" + d.text[um] + ") could not be embedded and keeps its file name")
+            continue
+        }
+        d, vn := jadd(d, "{\"buffer\":0,\"byteOffset\":0,\"byteLength\":" + str(len(data)) + "}")
+        d = jpush(d, views, vn)
+        vi := jlen(d, views) - 1
+        new_view = append(new_view, vi)
+        new_data = append(new_data, data)
+        d = jdel(d, io, "uri")
+        d, nvv := jadd(d, str(vi))
+        d = jset(d, io, "bufferView", nvv)
+        d, nmm := jadd(d, json(mime))
+        d = jset(d, io, "mimeType", nmm)
+        embedded = embedded + 1
+    }
     // keep only what something points at: accessors, then the views they and the images use
     refs := accessor_refs(d)
     used := make([]int, jlen(d, accs))
@@ -555,7 +583,7 @@ func weld_cli(a) {
     d, nbuf := jadd(d, "[{\"byteLength\":" + str(len(pad4(all))) + "}]")
     d = jset(d, 0, "buffers", nbuf)
     if write_file_bytes(out, glb_bytes(jdump(d, 0), all)) < 0 { gio_fail("cannot write " + out) }
-    println("{\"file\":" + json(out) + ",\"primitives_changed\":" + str(changed) + ",\"vertices_before\":" + str(verts_before) + ",\"vertices_after\":" + str(verts_after) + ",\"accessors_dropped\":" + str(len(used) - len(kept)) + ",\"views_dropped\":" + str(len(vused) - len(vkept)) + ",\"bytes_before\":" + str(file_size(src)) + ",\"bytes_after\":" + str(file_size(out)) + ",\"skipped\":" + json(skipped) + "}")
+    println("{\"file\":" + json(out) + ",\"primitives_changed\":" + str(changed) + ",\"vertices_before\":" + str(verts_before) + ",\"vertices_after\":" + str(verts_after) + ",\"images_embedded\":" + str(embedded) + ",\"accessors_dropped\":" + str(len(used) - len(kept)) + ",\"views_dropped\":" + str(len(vused) - len(vkept)) + ",\"bytes_before\":" + str(file_size(src)) + ",\"bytes_after\":" + str(file_size(out)) + ",\"skipped\":" + json(skipped) + "}")
     quit(0)
 }
 
