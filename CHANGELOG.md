@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0
+
+- `shot` and `render` draw emissive light: `emissiveFactor`, `KHR_materials_emissive_strength` and the emissive texture are added to the lit
+  colour, so lit windows and neon no longer draw dark. Found by drawing a pignon night city.
+
 ## 0.16.3
 
 - `weld` matches vertices by a hash of their bytes (then compares them) instead of a hex string key per vertex: a 26 MB, 673k-vertex
