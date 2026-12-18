@@ -3,7 +3,7 @@
 ## 0.16.2
 
 - `weld` matches vertices by a hash of their bytes (then compares them) instead of a hex string key per vertex: a 26 MB, 673k-vertex
-  tower took 1.66 GB; the same result now takes far less (see the issue for numbers).
+  tower took 1.66 GB. The binary chunk is now assembled once instead of by repeated concatenation (also in `convert`).
 
 ## 0.16.1
 

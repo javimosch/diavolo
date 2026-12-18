@@ -97,7 +97,8 @@ func convert_cli(a) {
     if nb > 0 && contains(js, "EXT_meshopt_compression") { gio_fail("meshopt compressed files cannot be converted yet") }
     if to_glb {
         // one binary chunk: every buffer in turn, then every image that was a file
-        all := bytes("")
+        blobs := make([]bytes, 0)
+        pos := 0
         base := make([]int, 0)
         k := 0
         while k < nb {
@@ -106,9 +107,10 @@ func convert_cli(a) {
             uri := jget(d, bo, "uri")
             if uri >= 0 { data = load_uri(src, d.text[uri]) }
             if len(data) == 0 { gio_fail("buffer " + str(k) + " cannot be read") }
-            all = pad4(all)
-            base = append(base, len(all))
-            all = bytes_concat(all, data)
+            pos = round4(pos)
+            base = append(base, pos)
+            blobs = append(blobs, data)
+            pos = pos + len(data)
             k = k + 1
         }
         k = 0
@@ -134,14 +136,15 @@ func convert_cli(a) {
                 mime := mime_of(d.text[uri])
                 if has_prefix(d.text[uri], "data:") { mime = split(d.text[uri], ";")[0][5:] }
                 if mime == "" { gio_fail("image " + str(k) + " is not a PNG, JPEG or WebP file") }
-                all = pad4(all)
-                d, vi := jadd(d, "{\"buffer\":0,\"byteOffset\":" + str(len(all)) + ",\"byteLength\":" + str(len(data)) + "}")
+                pos = round4(pos)
+                d, vi := jadd(d, "{\"buffer\":0,\"byteOffset\":" + str(pos) + ",\"byteLength\":" + str(len(data)) + "}")
                 if views < 0 {
                     d, views = jadd(d, "[]")
                     d = jset(d, 0, "bufferViews", views)
                 }
                 d = jpush(d, views, vi)
-                all = bytes_concat(all, data)
+                blobs = append(blobs, data)
+                pos = pos + len(data)
                 d = jdel(d, io, "uri")
                 d, nv := jadd(d, str(jlen(d, views) - 1))
                 d = jset(d, io, "bufferView", nv)
@@ -151,6 +154,7 @@ func convert_cli(a) {
             }
             k = k + 1
         }
+        all := join_blobs(blobs)
         d, nbuf := jadd(d, "[{\"byteLength\":" + str(len(pad4(all))) + "}]")
         if nb > 0 || len(all) > 0 { d = jset(d, 0, "buffers", nbuf) }
         wrote := write_file_bytes(out, glb_bytes(jdump(d, 0), all))
@@ -539,7 +543,8 @@ func weld_cli(a) {
         i = i + 1
     }
     // the binary chunk: each kept view in turn
-    all := bytes("")
+    blobs := make([]bytes, 0)
+    pos := 0
     newviews := make([]int, 0)
     i = 0
     while i < len(vkept) {
@@ -561,17 +566,19 @@ func weld_cli(a) {
             if bi < 0 || bi >= len(g.bufs) || off < 0 || n < 0 || off + n > len(g.bufs[bi]) { gio_fail("bufferView " + str(vkept[i]) + " reads past its buffer") }
             blob = bytes_sub(g.bufs[bi], off, off + n)
         }
-        all = pad4(all)
+        pos = round4(pos)
         d, nb0 := jadd(d, "0")
         d = jset(d, vo, "buffer", nb0)
-        d, nb1 := jadd(d, str(len(all)))
+        d, nb1 := jadd(d, str(pos))
         d = jset(d, vo, "byteOffset", nb1)
         d, nb2 := jadd(d, str(len(blob)))
         d = jset(d, vo, "byteLength", nb2)
-        all = bytes_concat(all, blob)
+        blobs = append(blobs, blob)
+        pos = pos + len(blob)
         newviews = append(newviews, vo)
         i = i + 1
     }
+    all := join_blobs(blobs)
     d, na1 := jadd(d, "[" + join(strs_of(d, kept), ",") + "]")
     d = jset(d, 0, "accessors", na1)
     d, nv1 := jadd(d, "[" + join(strs_of(d, newviews), ",") + "]")
@@ -624,4 +631,30 @@ func vertex_same(g, aa, elem, a, b) (same) {
         }
         k = k + 1
     }
+}
+
+// the blobs one after another, each starting on a 4 byte boundary, copied once
+func join_blobs(blobs) (out) {
+    total := 0
+    i := 0
+    while i < len(blobs) {
+        total = round4(total) + len(blobs[i])
+        i = i + 1
+    }
+    raw := alloc(total + 4)
+    pos := 0
+    i = 0
+    while i < total + 4 {
+        poke_u8(raw, i, 0)
+        i = i + 1
+    }
+    i = 0
+    while i < len(blobs) {
+        pos = round4(pos)
+        poke_bytes(raw, pos, blobs[i])
+        pos = pos + len(blobs[i])
+        i = i + 1
+    }
+    out = ptr_bytes(raw, total)
+    free(raw)
 }
