@@ -52,7 +52,7 @@ func camera(view, center, radius, size) (cam) {
 
 // one triangle: screen x,y and depth z per corner, then attributes
 // kind 0 model, 1 ground grid (uv carries world x,z)
-func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp, alpha, em, glow) {
+func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp, alpha, em, glow, fogk) {
     area := (sx[1]-sx[0])*(sy[2]-sy[0]) - (sy[1]-sy[0])*(sx[2]-sx[0])
     if area < 0.000001 && area > -0.000001 { return }
     x0 := int(floor(fmin(sx[0], fmin(sx[1], sx[2]))))
@@ -148,6 +148,14 @@ func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp,
                         cr = int(float(cr)*o + float(px[at]/65536)*(1.0-o))
                         cg = int(float(cg)*o + float((px[at]/256)%256)*(1.0-o))
                         cb = int(float(cb)*o + float(px[at]%256)*(1.0-o))
+                    }
+                    if fogk > 0.0 {
+                        // distance fog toward the dusk colour of the retro look
+                        fz := 1.0 / key
+                        f := exp(0.0 - fogk * fz)
+                        cr = int(float(cr) * f + 52.0 * (1.0 - f))
+                        cg = int(float(cg) * f + 33.0 * (1.0 - f))
+                        cb = int(float(cb) * f + 24.0 * (1.0 - f))
                     }
                     px[at] = cr*65536 + cg*256 + cb
                 }
@@ -248,9 +256,9 @@ func render(s, view, center, radius, size, flat) (px) {
         if flat { shade = 1.0 }
         project(cam, p, size, sx, sy, sz)
         if s.tex[t] >= 0 {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t])
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t], 0.0)
         } else {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t])
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t], 0.0)
         }
         t = t + 1
     }
@@ -269,7 +277,7 @@ func render(s, view, center, radius, size, flat) (px) {
             step := grid_step(radius)
             quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
             project(cam, q, size, sx, sy, sz)
-            raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp, 0.0, none, 0.0)
+            raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp, 0.0, none, 0.0, 0.0)
             t = t + 1
         }
     }

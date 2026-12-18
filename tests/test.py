@@ -199,6 +199,17 @@ with tempfile.TemporaryDirectory() as d:
     run("shot", os.path.join(d, "glow.glb"), "-o", b, "--size", "128", "--views", "34", "--no-labels")
     pd = run("diff", a, b)
     expect("emissive light shows in shot", pd.returncode == 2 and json.loads(pd.stdout)["changed_pct"] > 5, pd.stdout)
+    # retro look: small, fogged, textures capped, and a turn around the scene
+    rl = os.path.join(d, "retro.png")
+    p = run("render", os.path.join(d, "r.json"), "--retro", "-o", rl, "--models", d)
+    r = json.loads(p.stdout)
+    expect("retro render", p.returncode == 0 and r["width"] == 640 and r["height"] == 360 and os.path.getsize(rl) > 500, p.stdout[:300])
+    p = run("render", os.path.join(d, "r.json"), "--retro", "--orbit", "3", "-o", os.path.join(d, "turn.png"), "--size", "96x54", "--models", d)
+    frames = [os.path.join(d, "turn_%04d.png" % k) for k in (1, 2, 3)]
+    expect("orbit writes one picture per step", p.returncode == 0 and all(os.path.exists(f) for f in frames) and not os.path.exists(os.path.join(d, "turn_0004.png")), p.stdout[:300])
+    pd = run("diff", frames[0], frames[1])
+    expect("orbit frames differ", pd.returncode == 2, pd.stdout)
+    expect("--orbit needs --retro", run("render", os.path.join(d, "r.json"), "--orbit", "3", "--models", d).returncode == 1, "orbit")
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):
