@@ -342,25 +342,21 @@ func weld_cli(a) {
                 remap[v] = -1
                 v = v + 1
             }
-            ids := make(map[string]int)
+            // vertices are matched by a hash of their bytes, then compared byte for byte; a clash only means no merge
+            ids := make(map[int]int)
             from := make([]int, 0)
             newidx := make([]int, len(idxs))
             t := 0
             while t < len(idxs) {
                 ov := idxs[t]
                 if remap[ov] < 0 {
-                    key := bytes("")
-                    k = 0
-                    while k < na {
-                        at := aa[k].offset + ov * aa[k].stride
-                        key = bytes_concat(key, bytes_sub(g.bufs[aa[k].buffer], at, at + elem[k]))
-                        k = k + 1
-                    }
-                    hk := to_hex(key)
-                    if has(ids, hk) {
-                        remap[ov] = ids[hk]
+                    h := vertex_hash(g, aa, elem, ov)
+                    hit := -1
+                    if has(ids, h) && vertex_same(g, aa, elem, from[ids[h]], ov) { hit = ids[h] }
+                    if hit >= 0 {
+                        remap[ov] = hit
                     } else {
-                        ids[hk] = len(from)
+                        if !has(ids, h) { ids[h] = len(from) }
                         remap[ov] = len(from)
                         from = append(from, ov)
                     }
@@ -593,5 +589,39 @@ func strs_of(d, nodes) (out) {
     while i < len(nodes) {
         out = append(out, jdump(d, nodes[i]))
         i = i + 1
+    }
+}
+
+func vertex_hash(g, aa, elem, v) (h) {
+    h = 1469598103
+    k := 0
+    while k < len(aa) {
+        at := aa[k].offset + v * aa[k].stride
+        data := g.bufs[aa[k].buffer]
+        j := 0
+        while j < elem[k] {
+            h = ((h ^ byte_at(data, at + j)) * 16777619) & 281474976710655
+            j = j + 1
+        }
+        k = k + 1
+    }
+}
+
+func vertex_same(g, aa, elem, a, b) (same) {
+    same = true
+    k := 0
+    while k < len(aa) && same {
+        data := g.bufs[aa[k].buffer]
+        x := aa[k].offset + a * aa[k].stride
+        y := aa[k].offset + b * aa[k].stride
+        j := 0
+        while j < elem[k] {
+            if byte_at(data, x + j) != byte_at(data, y + j) {
+                same = false
+                break
+            }
+            j = j + 1
+        }
+        k = k + 1
     }
 }

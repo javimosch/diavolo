@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.2
+
+- `weld` matches vertices by a hash of their bytes (then compares them) instead of a hex string key per vertex: a 26 MB, 673k-vertex
+  tower took 1.66 GB; the same result now takes far less (see the issue for numbers).
+
 ## 0.16.1
 
 - `weld` embeds picture files into the new .glb (found by welding 150 game assets: 4 had pictures next to the model and lost
