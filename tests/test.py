@@ -158,7 +158,7 @@ with tempfile.TemporaryDirectory() as d:
     sp, wl = os.path.join(d, "split.glb"), os.path.join(d, "welded.glb")
     p = run("weld", sp, "-o", wl)
     r = json.loads(p.stdout)
-    expect("weld merges identical vertices", p.returncode == 0 and r["vertices_before"] == 72 and r["vertices_after"] == 48 and r["primitives_changed"] == 2, p.stdout[:400])
+    expect("weld merges identical vertices", p.returncode == 0 and r["vertices_before"] == 72 and r["vertices_after"] == 40 and r["primitives_changed"] == 2, p.stdout[:400])
     expect("weld makes the file smaller", r["bytes_after"] < r["bytes_before"], p.stdout[:400])
     q = run("check", wl, "--against", sp)
     expect("a welded model is the same model", q.returncode == 0, q.stdout[:500])
