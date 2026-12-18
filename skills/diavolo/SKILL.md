@@ -22,6 +22,7 @@ Then run `diavolo guide`: it is the full reference for the installed version.
     # origin not at the base, or flat/vertex colours? skip those issues: --no-ground, --no-texture
     diavolo check prop.glb --no-ground --no-texture
     diavolo silhouette a.glb --against b.glb -o outlines.png   # outlines from five views; overlap per view
+    diavolo gap m.glb wheel body --max-gap 0.05   # parts apart or sunk into each other; also: density, lods
     diavolo mcp                                              # the commands as MCP tools over stdio
     diavolo fix in.glb -o out.glb --origin base --height 3   # origin at the base, scaled to 3 m
     diavolo check model.glb --profile web                    # budgets: web, mobile, desktop, unreal; rig checks on skinned models

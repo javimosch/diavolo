@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.15.0
+
+- Texture sanity in `check`: `texture_missing` (a map points at an image that cannot be read), `texture_blank` (a flat
+  normal map, or a fully transparent base colour), `normal_map_suspect` (a "normal map" whose blue channel is low, so it is
+  a colour image); solid-colour maps are notes.
+- `diavolo gap model.glb a b`: distance or overlap depth between two parts' boxes (`--max-gap`, `--max-overlap`).
+- `diavolo density model.glb`: texels per metre of each textured part against the model's; `density_mismatch` when a big
+  part is off by more than `--tolerance` (4).
+- `diavolo lods lod0.glb lod1.glb ...`: each level has fewer triangles and keeps the first level's size.
+- UV notes from 0.14.1 (mirrored faces, islands closer than 4 texels).
+
 ## 0.14.1
 
 - (0.14.1 notes, tuned on 2,429 game assets: the mirrored-face note is only for a few turned-over triangles, under a quarter of
