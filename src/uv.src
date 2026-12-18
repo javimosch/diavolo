@@ -139,9 +139,197 @@ func uv_check(s) (issues, notes) {
             if far * 10.0 > total { issues = issue(issues, "uv_stretch", name + ": " + num(100.0 * far / total) + "% of the surface has a texture scale more than 4 times larger or smaller than the rest of the part") }
         }
         if outside > 0 { notes = append(notes, name + ": texture coordinates outside 0..1 (right for a tiled texture)") }
+        mino, of := mirrored_faces(s, first, p.tris)
+        if of > 0 && mino > 0 && mino * 100 >= of * 2 { notes = append(notes, name + ": " + str(mino) + " of " + str(of) + " triangles are mirrored in the texture (a normal map breaks on them)") }
+        if outside == 0 && p.tris <= 200000 {
+            labels, nisl := uv_islands(s, first, p.tris)
+            if nisl >= 2 {
+                grid := island_grid(s, first, p.tris, labels, 512)
+                near := close_islands(grid, 512, texture_side(s), nisl)
+                if near > 0 {
+                    notes = append(notes, name + ": " + str(near) + " of " + str(nisl) + " texture islands sit closer than 4 texels to another (colour bleeds across at a distance)")
+                }
+            }
+        }
         if outside == 0 {
             cells, twice := covered_twice(s, first, p.tris)
             if cells > 0 && twice * 5 > cells { notes = append(notes, name + ": " + percent(twice, cells) + " of the used texture area is covered more than once (right for mirrored or repeated parts, wrong for a painted atlas)") }
         }
     }
+}
+
+// ---- islands: padding and mirrored faces ----
+
+func uf_find(parent, i) (r) {
+    r = i
+    while parent[r] != r {
+        parent[r] = parent[parent[r]]
+        r = parent[r]
+    }
+}
+
+// the largest side of any texture in the file, or 1024 when none could be read
+func texture_side(s) (side) {
+    side = 0
+    i := 0
+    while i < len(s.dims) {
+        wh := split(s.dims[i], "x")
+        if len(wh) == 2 {
+            w := parse_int(wh[0])
+            h := parse_int(wh[1])
+            if w > side { side = w }
+            if h > side { side = h }
+        }
+        i = i + 1
+    }
+    if side == 0 { side = 1024 }
+}
+
+// islands of a part in texture space (triangles that share a corner are one island), as a label per triangle
+// of the run [first, first+n), -1 for triangles that do not wear the texture; and how many islands there are
+func uv_islands(s, first, n) (labels, count) {
+    labels = make([]int, n)
+    parent := make([]int, n)
+    t := 0
+    while t < n {
+        parent[t] = t
+        labels[t] = -1
+        t = t + 1
+    }
+    owner := make(map[int]int)
+    t = 0
+    while t < n {
+        if s.wears[first + t] == 0 { t = t + 1; continue }
+        k := 0
+        while k < 3 {
+            qu := int(floor(s.uv[(first + t) * 6 + k * 2] * 4096.0)) + 1000000
+            qv := int(floor(s.uv[(first + t) * 6 + k * 2 + 1] * 4096.0)) + 1000000
+            key := qu * 4194304 + qv
+            if has(owner, key) {
+                a := uf_find(parent, owner[key])
+                b := uf_find(parent, t)
+                if a != b { parent[a] = b }
+            } else {
+                owner[key] = t
+            }
+            k = k + 1
+        }
+        t = t + 1
+    }
+    ids := make(map[int]int)
+    count = 0
+    t = 0
+    while t < n {
+        if s.wears[first + t] == 1 {
+            r := uf_find(parent, t)
+            if !has(ids, r) {
+                ids[r] = count
+                count = count + 1
+            }
+            labels[t] = ids[r]
+        }
+        t = t + 1
+    }
+}
+
+// the island that owns each cell of a g x g grid over 0..1 (island + 1, 0 for empty)
+func island_grid(s, first, n, labels, g) (grid) {
+    grid = make([]int, g * g)
+    fg := float(g)
+    t := 0
+    while t < n {
+        if labels[t] < 0 { t = t + 1; continue }
+        u := []float{s.uv[(first+t)*6], s.uv[(first+t)*6+1], s.uv[(first+t)*6+2], s.uv[(first+t)*6+3], s.uv[(first+t)*6+4], s.uv[(first+t)*6+5]}
+        id := labels[t] + 1
+        t = t + 1
+        d := (u[2]-u[0])*(u[5]-u[1]) - (u[3]-u[1])*(u[4]-u[0])
+        x0 := int(floor(fmin(u[0], fmin(u[2], u[4])) * fg))
+        x1 := int(floor(fmax(u[0], fmax(u[2], u[4])) * fg))
+        y0 := int(floor(fmin(u[1], fmin(u[3], u[5])) * fg))
+        y1 := int(floor(fmax(u[1], fmax(u[3], u[5])) * fg))
+        if x0 < 0 { x0 = 0 }
+        if y0 < 0 { y0 = 0 }
+        if x1 > g - 1 { x1 = g - 1 }
+        if y1 > g - 1 { y1 = g - 1 }
+        // the cell of each corner always belongs to its island, so thin triangles stay
+        k := 0
+        while k < 3 {
+            cx := int(floor(u[k*2] * fg))
+            cy := int(floor(u[k*2+1] * fg))
+            if cx >= 0 && cx < g && cy >= 0 && cy < g && grid[cy*g+cx] == 0 { grid[cy*g+cx] = id }
+            k = k + 1
+        }
+        if d < 0.0000000001 && d > -0.0000000001 { continue }
+        y := y0
+        while y <= y1 {
+            x := x0
+            while x <= x1 {
+                px := (float(x) + 0.5) / fg
+                py := (float(y) + 0.5) / fg
+                e0 := (u[2]-u[0])*(py-u[1]) - (u[3]-u[1])*(px-u[0])
+                e1 := (u[4]-u[2])*(py-u[3]) - (u[5]-u[3])*(px-u[2])
+                e2 := (u[0]-u[4])*(py-u[5]) - (u[1]-u[5])*(px-u[4])
+                inside := (e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0)
+                if inside && grid[y*g+x] == 0 { grid[y*g+x] = id }
+                x = x + 1
+            }
+            y = y + 1
+        }
+    }
+}
+
+// islands that sit closer than 4 texels to another island: how many islands, and how many of them
+func close_islands(grid, g, side, count) (close) {
+    close = 0
+    reach := (4 * g + side - 1) / side
+    if reach < 1 { reach = 1 }
+    if reach > 4 { reach = 4 }
+    near := make(map[int]int)
+    y := 0
+    while y < g {
+        x := 0
+        while x < g {
+            a := grid[y*g+x]
+            if a > 0 {
+                dy := 0
+                while dy <= reach && y + dy < g {
+                    dx := 0 - reach
+                    while dx <= reach {
+                        nx := x + dx
+                        if nx >= 0 && nx < g && (dy > 0 || dx > 0) {
+                            b := grid[(y+dy)*g+nx]
+                            if b > 0 && b != a {
+                                near[a] = 1
+                                near[b] = 1
+                            }
+                        }
+                        dx = dx + 1
+                    }
+                    dy = dy + 1
+                }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    close = len(near)
+}
+
+// triangles drawn the other way round in the texture than most of the part
+func mirrored_faces(s, first, n) (minority, of) {
+    pos := 0
+    neg := 0
+    t := 0
+    while t < n {
+        if s.wears[first + t] == 1 {
+            b := (first + t) * 6
+            d := (s.uv[b+2]-s.uv[b])*(s.uv[b+5]-s.uv[b+1]) - (s.uv[b+3]-s.uv[b+1])*(s.uv[b+4]-s.uv[b])
+            if d > 0.0000001 { pos = pos + 1 }
+            if d < -0.0000001 { neg = neg + 1 }
+        }
+        t = t + 1
+    }
+    of = pos + neg
+    minority = pos
+    if neg < pos { minority = neg } else { minority = pos }
 }

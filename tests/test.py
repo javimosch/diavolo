@@ -123,6 +123,13 @@ with tempfile.TemporaryDirectory() as d:
     expect("mcp unknown tool", rs[6]["result"]["isError"] is True, str(rs[6])[:300])
     expect("mcp quotes what it is given", rs[7]["result"]["isError"] is True and not os.path.exists("/tmp/diavolo_pwned"), str(rs[7])[:300])
     expect("mcp unknown method", rs[9]["error"]["code"] == -32601, str(rs[9])[:300])
+    # texture islands: mirrored faces and islands too close to each other are notes
+    def notes_of(name):
+        return json.loads(run("check", os.path.join(d, name + ".glb")).stdout)["notes"]
+    expect("a mirrored face is noted", any("mirrored in the texture" in n for n in notes_of("uv_mirror")), str(notes_of("uv_mirror")))
+    expect("no mirror note on a plain model", not any("mirrored in the texture" in n for n in notes_of("good")), str(notes_of("good")))
+    expect("tight islands are noted", any("closer than 4 texels" in n for n in notes_of("uv_tight")), str(notes_of("uv_tight")))
+    expect("spaced islands are not", not any("closer than 4 texels" in n for n in notes_of("uv_spaced")), str(notes_of("uv_spaced")))
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):

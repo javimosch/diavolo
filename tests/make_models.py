@@ -141,11 +141,23 @@ def skinned(variant="ok"):
     return g, bytes(blob)
 
 
+def atlas(gap):
+    """each of the six faces in its own cell of a 3 x 2 grid, shrunk by gap on each side"""
+    def lay(name, uv):
+        out = []
+        for k, (u, v) in enumerate(uv):
+            face, cx, cy = k // 4, (k // 4) % 3, (k // 4) // 3
+            out.append(((cx + gap + u * (1 - 2 * gap)) / 3, (cy + gap + v * (1 - 2 * gap)) / 2))
+        return out
+    return lay
+
+
 def only_walls(change):
     return lambda name, uv: change(uv) if name == "walls" else uv
 
 
 # one face painted ten times smaller than the others, all of them on one point, none at all
+mirror_face = only_walls(lambda uv: [(1 - u, v) if k < 4 else (u, v) for k, (u, v) in enumerate(uv)])
 shrunk = only_walls(lambda uv: [(u * 0.1, v * 0.1) if k < 4 else (u, v) for k, (u, v) in enumerate(uv)])
 pointed = only_walls(lambda uv: [(0.5, 0.5) for _ in uv])
 absent = only_walls(lambda uv: None)
@@ -158,7 +170,8 @@ CASES = [("good", house(), []), ("floating", house(lift=0.5), ["floating"]), ("s
          ("uv_stretch", house(uv_fn=shrunk), ["uv_stretch"]), ("uv_degenerate", house(uv_fn=pointed), ["uv_degenerate"]),
          ("uv_missing", house(uv_fn=absent), ["uv_missing"]),
          ("inside_out", house(flip=True), ["inside_out", "inside_out"]), ("mirrored", house(mirror=True), []),
-         ("npot", house(tex_size=(5, 3)), [])]
+         ("npot", house(tex_size=(5, 3)), []),
+         ("uv_mirror", house(uv_fn=mirror_face), []), ("uv_tight", house(uv_fn=atlas(0.0005)), []), ("uv_spaced", house(uv_fn=atlas(0.04)), [])]
 
 
 def main(out):
