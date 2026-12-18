@@ -510,7 +510,7 @@ func render_cli(a) {
             h = 360
         }
         ss = 1
-        fogk = 0.0035
+        fogk = 0.0009
         steps = 4
         if orbit < 0 || orbit > 360 { usage_fail("--orbit is a number of pictures, 1 to 360") }
     }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.2
+
+- `--retro` fog thinned to a fifth: at city scale the first value hid the whole city.
+
 ## 0.18.1
 
 - `render --retro --orbit n` computes the ground once and frees each picture's memory (36 pictures of a 5M-triangle city had taken 22 GB).
