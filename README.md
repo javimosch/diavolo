@@ -26,7 +26,7 @@ scene) Sculta 0.4.7.
 
 ## How much of Angelo, and how fast
 
-- **Coverage: 18 of 31 (58%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
+- **Coverage: 20 of 31 (65%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
   command line: read it, inspect it, check it, see it, compare it, fix small things, check it against an engine's
   budget. Modeling, sculpting, cloth and other simulation, Cycles, AI media and the chat UI are left out of the 31 on
   purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. The list, the status of
@@ -57,6 +57,8 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo check new.glb --against original.glb
     diavolo inspect model.glb                       what is in the file (materials, images, skins, animations, ...)
     diavolo fix in.glb -o out.glb --origin base --height 3
+    diavolo silhouette model.glb [--against other.glb] [-o outlines.png]
+    diavolo mcp                                     the commands as MCP tools over stdio
     diavolo shot model.glb [more.glb] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]
     diavolo render layout.json [-o out.png] [--models dir] [--size WxH]
     diavolo diff before.png after.png [-o changes.png]
@@ -83,6 +85,10 @@ error text, no hostname. `version`, `guide` and unknown commands send nothing.
 Protocol: [cli-telemetry-spec](https://github.com/javimosch/cli-telemetry-spec).
 
 ## check
+
+`diavolo mcp` serves the commands as [Model Context Protocol](https://modelcontextprotocol.io) tools over stdio:
+`{"mcpServers":{"diavolo":{"command":"diavolo","args":["mcp"]}}}`. `diavolo silhouette a.glb --against b.glb` compares
+the outlines of two models from five views.
 
 `diavolo fix in.glb -o out.glb --origin base --height 3` puts the origin at the base and scales to a height (one wrapper
 node, nothing else changes). `check --profile web|mobile|desktop|unreal` (or `--max-tris`, `--max-texture`, ...) adds budgets

@@ -52,7 +52,7 @@ nav a{margin:0 8px}
 <p>If the tool that made a model already checks what you care about, that may be enough. diavolo has been tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and (one small scene) Sculta 0.4.7.</p>
 
 <h2>How much of Angelo, and how fast</h2>
-<p><b>Coverage: 18 of 31 (58%).</b> The 31 are the things in Angelo's release notes that make sense on a model file from a command line: read, inspect, check, see, compare, fix small things, check against an engine budget. Modeling, sculpting, simulation, Cycles, AI media and the chat UI are left out on purpose, so against all of Angelo the share is far smaller. <a href="https://github.com/javimosch/diavolo/blob/main/docs/ROADMAP.md">The list and the next slices</a>.</p>
+<p><b>Coverage: 20 of 31 (65%).</b> The 31 are the things in Angelo's release notes that make sense on a model file from a command line: read, inspect, check, see, compare, fix small things, check against an engine budget. Modeling, sculpting, simulation, Cycles, AI media and the chat UI are left out on purpose, so against all of Angelo the share is far smaller. <a href="https://github.com/javimosch/diavolo/blob/main/docs/ROADMAP.md">The list and the next slices</a>.</p>
 <p><b>Speed.</b> On 240 small models in one process: diavolo 0.18 s (0.05 s with 4 workers), Blender 5.2.4 1.7 s, Angelo 2.5.0 1.6 s, about 9 to 30 times faster. On one big plain mesh it is 2.5 times faster for the whole process, but an already running Blender or Angelo takes about as long as diavolo's whole run: there the gain is start-up only. <a href="https://github.com/javimosch/diavolo#compared-with-blender-and-angelo">Details and limits</a>.</p>
 
 <h2>Install</h2>
@@ -78,6 +78,8 @@ $ echo $?
 <div class="cards">
 <div class="card"><b>check</b>Size, triangles, parts, floating or missing pieces, texture coordinates, mesh health, rig, budgets (<code>--profile</code>), whole folders (<code>--jobs</code>).</div>
 <div class="card"><b>inspect</b>What is in the file: meshes, materials, images, skins, animations.</div>
+<div class="card"><b>silhouette</b>Outline from five views, and how much two models overlap.</div>
+<div class="card"><b>mcp</b>The commands as MCP tools over stdio, for agents.</div>
 <div class="card"><b>fix</b>Origin at the base or centre, scaled to a height.</div>
 <div class="card"><b>check --against</b>What an edit or export changed.</div>
 <div class="card"><b>shot</b>Contact sheet of one or more models.</div>

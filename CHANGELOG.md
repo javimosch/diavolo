@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+
+- `diavolo silhouette model.glb [--against other.glb] [-o outlines.png]`: the outline from five fixed views (front, side,
+  top, two diagonals): width, height, area, how full its box is, mirror symmetry. With `--against`, how much the two
+  outlines overlap in each view (intersection over union, shared frame), `silhouette_changed` under `--min-iou`
+  (default 0.95), and a picture of the differences.
+- `diavolo mcp`: the commands as Model Context Protocol tools over stdio (`diavolo_check`, `diavolo_inspect`,
+  `diavolo_silhouette`, `diavolo_fix`, `diavolo_shot`, `diavolo_diff`). Each call runs the binary with the matching,
+  shell-quoted arguments; pictures come back as image content. Add it to an agent with
+  `{"mcpServers":{"diavolo":{"command":"diavolo","args":["mcp"]}}}`.
+
 ## 0.13.1
 
 - Docs only: README, site and llms.txt state the coverage (18 of 31, 58%, with what is and is not counted) and the speed

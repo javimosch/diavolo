@@ -39,7 +39,7 @@ Status: `done` (with the version), `next`, or `later`.
 | 16 | Degenerate and duplicate geometry, loose vertices, non-finite numbers | `check` | done 0.12 |
 | 17 | Gap or overlap between two parts | `check --parts-gap` | later |
 | 18 | Cross-section through a mesh | `section` | later |
-| 19 | Silhouette audit across views, and against a reference | `silhouette` | next |
+| 19 | Silhouette audit across views, and against a reference | `silhouette` | done 0.14 |
 | 20 | Rig check: joints, hierarchy, weights add to 1, at most 4 influences, unweighted vertices | `check` | done 0.13 |
 | 21 | Humanoid rig bone names mapped to a standard skeleton | `check --rig humanoid` | later |
 | 22 | Animation read: clips, length, channels, bad keys, loop pop | `inspect`, `check` | later |
@@ -50,7 +50,7 @@ Status: `done` (with the version), `next`, or `later`.
 | 27 | Convert: .gltf to .glb and back, resize textures | `convert` | later |
 | 28 | LOD set check: each level smaller, same footprint | `check --lods` | later |
 | 29 | Layout scenes from a JSON description and draw them | `scene` | done 0.4 (experimental) |
-| 30 | Agent tool surface: the tools callable directly by an external agent (Angelo: MCP and CLI) | `diavolo mcp` | next |
+| 30 | Agent tool surface: the tools callable directly by an external agent (Angelo: MCP and CLI) | `diavolo mcp` | done 0.14 |
 | 31 | Texel density report per part and across parts | `check` | later |
 
 Rows that only describe diavolo (light install, guide, exit codes, JSON reports) are not in the list: they are not Angelo
@@ -74,3 +74,4 @@ Updated with each release.
 | 0.11.0 | 10 | 31 | 32% |
 | 0.12.0 | 14 | 31 | 45% |
 | 0.13.0 | 18 | 31 | 58% |
+| 0.14.0 | 20 | 31 | 65% |

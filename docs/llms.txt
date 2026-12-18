@@ -4,7 +4,7 @@
 
 Where it fits: diavolo does not model. It checks glTF files made by other tools (Blender, Angelo, Sculta, ...). Tried on exports from Angelo 2.3.0 and 2.5.0, gltfpack and Sculta 0.4.7.
 
-Coverage and speed: 18 of 31 (58%) of the Angelo capabilities that make sense on a model file from a command line (modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 9 to 30 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
+Coverage and speed: 20 of 31 (65%) of the Angelo capabilities that make sense on a model file from a command line (modeling, simulation, rendering and AI media are not counted; list in docs/ROADMAP.md). On 240 small models diavolo is 9 to 30 times faster than a running Blender or Angelo; on one big mesh the gain is start-up only.
 
 Install (checksum verified, to ~/.local/bin):
 
@@ -14,6 +14,8 @@ Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` f
 
 Commands:
 
+- `diavolo mcp`: the commands as Model Context Protocol tools over stdio
+- `diavolo silhouette a.glb [--against b.glb] [-o outlines.png]`: outlines from five views, overlap of two models
 - `diavolo fix in.glb -o out.glb [--origin base|center|none] [--height m|--scale f]`: origin and scale, one wrapper node
 - `diavolo check model.glb --profile web|mobile|desktop|unreal`: budgets; skinned models also get rig checks
 - `diavolo inspect model.glb`: inventory of the file (counts, meshes, materials, images, skins, animations)

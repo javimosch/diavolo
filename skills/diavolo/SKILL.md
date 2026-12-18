@@ -21,6 +21,8 @@ Then run `diavolo guide`: it is the full reference for the installed version.
     # a clean check also looks at texture coordinates: uv_missing, uv_degenerate, uv_stretch.
     # origin not at the base, or flat/vertex colours? skip those issues: --no-ground, --no-texture
     diavolo check prop.glb --no-ground --no-texture
+    diavolo silhouette a.glb --against b.glb -o outlines.png   # outlines from five views; overlap per view
+    diavolo mcp                                              # the commands as MCP tools over stdio
     diavolo fix in.glb -o out.glb --origin base --height 3   # origin at the base, scaled to 3 m
     diavolo check model.glb --profile web                    # budgets: web, mobile, desktop, unreal; rig checks on skinned models
     diavolo inspect model.glb         # what is in the file: materials, images, skins, animations, morph targets
