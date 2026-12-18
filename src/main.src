@@ -32,6 +32,10 @@ func main() {
         check_cli(a)
         return
     }
+    if len(a) >= 2 && a[1] == "mcp" {
+        mcp_serve()
+        return
+    }
     if len(a) >= 3 && a[1] == "silhouette" {
         silhouette_cli(a)
         return
@@ -62,6 +66,6 @@ func main() {
         if im.w == 0 || write_png(a[3], im) < 0 { exit(1) }
         return
     }
-    println("{\"error\":\"usage: diavolo check|inspect|fix|silhouette|shot|render|diff|scene|telemetry|guide|version\"}")
+    println("{\"error\":\"usage: diavolo check|inspect|fix|silhouette|mcp|shot|render|diff|scene|telemetry|guide|version\"}")
     exit(1)
 }

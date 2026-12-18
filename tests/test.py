@@ -102,6 +102,27 @@ with tempfile.TemporaryDirectory() as d:
     expect("silhouette picture", open(sp, "rb").read(8) == b"\x89PNG\r\n\x1a\n", "no png")
     p = run("silhouette", os.path.join(d, "absent.glb"))
     expect("silhouette refuses a missing file", p.returncode == 1 and "error" in p.stdout, p.stdout)
+    # mcp: the same commands as tools over stdio
+    msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "diavolo_inspect", "arguments": {"path": os.path.join(d, "good.glb")}}},
+            {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "diavolo_check", "arguments": {"path": os.path.join(d, "sunk.glb"), "no_ground": True, "tris": 24}}},
+            {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "diavolo_check", "arguments": {"path": os.path.join(d, "sunk.glb")}}},
+            {"jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": {"name": "diavolo_nope", "arguments": {}}},
+            {"jsonrpc": "2.0", "id": 7, "method": "tools/call", "params": {"name": "diavolo_check", "arguments": {"path": "x'; touch /tmp/diavolo_pwned #"}}},
+            {"jsonrpc": "2.0", "id": 8, "method": "ping"}, {"jsonrpc": "2.0", "id": 9, "method": "nonsense"}]
+    pm = subprocess.run([exe, "mcp"], input="\n".join(json.dumps(m) for m in msgs) + "\n", capture_output=True, text=True, timeout=30)
+    rs = {json.loads(l)["id"]: json.loads(l) for l in pm.stdout.splitlines() if l.strip()}
+    expect("mcp answers every request and no notification", sorted(rs) == [1, 2, 3, 4, 5, 6, 7, 8, 9], str(sorted(rs)) + pm.stderr[:200])
+    expect("mcp initialize", rs[1]["result"]["serverInfo"]["name"] == "diavolo" and "tools" in rs[1]["result"]["capabilities"], str(rs[1])[:300])
+    expect("mcp tools", sorted(t["name"] for t in rs[2]["result"]["tools"]) == ["diavolo_check", "diavolo_diff", "diavolo_fix", "diavolo_inspect", "diavolo_shot", "diavolo_silhouette"], str(rs[2])[:300])
+    expect("mcp inspect", json.loads(rs[3]["result"]["content"][0]["text"])["counts"]["meshes"] == 2 and not rs[3]["result"]["isError"], str(rs[3])[:300])
+    expect("mcp check with a switch and a number", "below_ground" not in rs[4]["result"]["content"][0]["text"] and not rs[4]["result"]["isError"], str(rs[4])[:300])
+    expect("mcp check finds the fault", "below_ground" in rs[5]["result"]["content"][0]["text"] and not rs[5]["result"]["isError"], str(rs[5])[:300])
+    expect("mcp unknown tool", rs[6]["result"]["isError"] is True, str(rs[6])[:300])
+    expect("mcp quotes what it is given", rs[7]["result"]["isError"] is True and not os.path.exists("/tmp/diavolo_pwned"), str(rs[7])[:300])
+    expect("mcp unknown method", rs[9]["error"]["code"] == -32601, str(rs[9])[:300])
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):

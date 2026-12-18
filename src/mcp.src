@@ -1,0 +1,200 @@
+// diavolo mcp: the same commands as tools for an agent that speaks the Model Context Protocol over stdio
+// (one JSON-RPC message per line). Each call runs this binary with the matching arguments, so a tool gives exactly
+// what the command line gives. Nothing is added: no state, no network, no files except the ones a tool is asked to write.
+
+func shq(s) (q) {
+    q = "'" + replace(s, "'", "'\\''") + "'"
+}
+
+type Named2 struct { v string }
+
+// the text of a JSON string token, or the token itself for numbers and booleans
+func strv(raw) (s) {
+    s = raw
+    if has_prefix(raw, "\"") { s = parse("{\"v\":" + raw + "}", Named2{}).v }
+}
+
+// a tool: its name, verb, schema and how each property becomes arguments (p positional, s value flag, b switch)
+func tool_names() (t) {
+    t = []string{"diavolo_check", "diavolo_inspect", "diavolo_silhouette", "diavolo_fix", "diavolo_shot", "diavolo_diff"}
+}
+
+func tool_verb(name) (v) {
+    v = ""
+    if name == "diavolo_check" { v = "check" }
+    if name == "diavolo_inspect" { v = "inspect" }
+    if name == "diavolo_silhouette" { v = "silhouette" }
+    if name == "diavolo_fix" { v = "fix" }
+    if name == "diavolo_shot" { v = "shot" }
+    if name == "diavolo_diff" { v = "diff" }
+}
+
+// "kind:property:flag" in the order they go on the command line
+func tool_args(name) (specs) {
+    specs = make([]string, 0)
+    if name == "diavolo_check" {
+        specs = []string{"p:path:", "p:paths:", "s:height:--height", "s:footprint:--footprint", "s:parts:--parts", "s:tris:--tris", "s:against:--against", "s:profile:--profile", "s:jobs:--jobs", "s:max_tris:--max-tris", "s:max_texture:--max-texture", "s:max_texture_mb:--max-texture-mb", "s:max_materials:--max-materials", "s:max_draw_calls:--max-draw-calls", "b:no_ground:--no-ground", "b:no_texture:--no-texture", "b:closed:--closed", "b:pow2:--pow2"}
+    }
+    if name == "diavolo_inspect" { specs = []string{"p:path:"} }
+    if name == "diavolo_silhouette" { specs = []string{"p:path:", "s:against:--against", "s:min_iou:--min-iou", "s:size:--size", "s:output:-o"} }
+    if name == "diavolo_fix" { specs = []string{"p:path:", "s:output:-o", "s:origin:--origin", "s:height:--height", "s:scale:--scale"} }
+    if name == "diavolo_shot" { specs = []string{"p:path:", "p:paths:", "s:output:-o", "s:views:--views", "s:size:--size", "s:px:--px", "b:fit:--fit", "b:flat:--flat", "b:no_labels:--no-labels"} }
+    if name == "diavolo_diff" { specs = []string{"p:before:", "p:after:", "s:output:-o"} }
+}
+
+func tool_desc(name) (d) {
+    d = ""
+    if name == "diavolo_check" { d = "Check a glTF/GLB model (or every model in a folder, or a list of files): size, parts, triangles, texture coordinates, mesh health, rig, budgets (profile web|mobile|desktop|unreal), floating or below ground. With against: what an export or edit changed. Returns one JSON report; issues[] is empty when clean." }
+    if name == "diavolo_inspect" { d = "What is in a glTF/GLB: counts, meshes and their attributes, materials, images with sizes, skins, animations, morph targets, extensions." }
+    if name == "diavolo_silhouette" { d = "Outline of a model from five fixed views (width, height, area, fill, symmetry). With against: how much the two outlines overlap per view; output writes the outlines as a PNG." }
+    if name == "diavolo_fix" { d = "Write a copy of a .glb with the origin at the base (default) or centre and optionally scaled to a height or by a factor. One wrapper node; nothing else changes." }
+    if name == "diavolo_shot" { d = "Render a contact sheet PNG of one or more models from several views, and look at it. output is where the PNG is written." }
+    if name == "diavolo_diff" { d = "Compare two PNG files: changed_pct, changed_pixels, box. output writes a picture of the changes." }
+}
+
+func tool_schema(name) (j) {
+    sp := tool_args(name)
+    props := make([]string, 0)
+    i := 0
+    while i < len(sp) {
+        parts := split(sp[i], ":")
+        prop := parts[1]
+        kind := parts[0]
+        t := "{\"type\":\"string\"}"
+        if kind == "b" { t = "{\"type\":\"boolean\"}" }
+        if prop == "paths" { t = "{\"type\":\"array\",\"items\":{\"type\":\"string\"},\"description\":\"more files\"}" }
+        if prop == "tris" || prop == "jobs" || prop == "size" || prop == "px" || has_prefix(prop, "max_") { t = "{\"type\":\"integer\"}" }
+        if prop == "height" || prop == "scale" || prop == "min_iou" { t = "{\"type\":\"number\"}" }
+        props = append(props, json(prop) + ":" + t)
+        i = i + 1
+    }
+    req := "[\"path\"]"
+    if name == "diavolo_diff" { req = "[\"before\",\"after\"]" }
+    if name == "diavolo_fix" || name == "diavolo_shot" { req = "[\"path\",\"output\"]" }
+    j = "{\"type\":\"object\",\"properties\":{" + join(props, ",") + "},\"required\":" + req + "}"
+}
+
+func tools_list() (j) {
+    names := tool_names()
+    items := make([]string, 0)
+    i := 0
+    while i < len(names) {
+        items = append(items, "{\"name\":" + json(names[i]) + ",\"description\":" + json(tool_desc(names[i])) + ",\"inputSchema\":" + tool_schema(names[i]) + "}")
+        i = i + 1
+    }
+    j = "{\"tools\":[" + join(items, ",") + "]}"
+}
+
+// the command line for a call, or "" with an error text
+func call_command(name, argjson) (cmd, err) {
+    cmd = ""
+    err = ""
+    verb := tool_verb(name)
+    if verb == "" {
+        err = "unknown tool " + name
+        return cmd, err
+    }
+    parts := make([]string, 0)
+    parts = append(parts, shq(args()[0]))
+    parts = append(parts, verb)
+    flags := make([]string, 0)
+    sp := tool_args(name)
+    i := 0
+    while i < len(sp) {
+        f := split(sp[i], ":")
+        kind := f[0]
+        prop := f[1]
+        flag := f[2]
+        i = i + 1
+        raw, e := json_get(argjson, "." + prop)
+        if e != "" || raw == "null" { continue }
+        if kind == "b" {
+            if raw == "true" { flags = append(flags, flag) }
+        } else if kind == "p" {
+            if has_prefix(raw, "[") {
+                items := elements(raw)
+                k := 0
+                while k < len(items) {
+                    parts = append(parts, shq(strv(items[k])))
+                    k = k + 1
+                }
+            } else {
+                parts = append(parts, shq(strv(raw)))
+            }
+        } else {
+            flags = append(flags, flag + " " + shq(strv(raw)))
+        }
+    }
+    if len(parts) < 3 {
+        err = "a path is required"
+        return cmd, err
+    }
+    cmd = join(parts, " ") + " " + join(flags, " ")
+}
+
+func png_content(path) (item) {
+    item = ""
+    if path == "" { return item }
+    if file_size(path) > 0 && file_size(path) < 3000000 {
+        data := read_file_bytes(path)
+        if len(data) > 8 { item = ",{\"type\":\"image\",\"data\":" + json(base64_encode_bytes(data)) + ",\"mimeType\":\"image/png\"}" }
+    }
+}
+
+func call_tool(name, argjson) (result) {
+    cmd, err := call_command(name, argjson)
+    if err != "" {
+        result = "{\"content\":[{\"type\":\"text\",\"text\":" + json(err) + "}],\"isError\":true}"
+        return result
+    }
+    code, out, e := exec(cmd + " 2>&1")
+    text := trim(out)
+    if text == "" { text = "{\"exit_code\":" + str(code) + "}" }
+    pic := ""
+    o := field(argjson, ".output")
+    if o != "" && code != 1 && (name == "diavolo_shot" || name == "diavolo_silhouette" || name == "diavolo_diff") { pic = png_content(strv(o)) }
+    iserr := "false"
+    if code == 1 { iserr = "true" }
+    result = "{\"content\":[{\"type\":\"text\",\"text\":" + json(text) + "}" + pic + "],\"isError\":" + iserr + "}"
+}
+
+func reply(id, result) {
+    println("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"result\":" + result + "}")
+}
+
+func reply_error(id, code, msg) {
+    println("{\"jsonrpc\":\"2.0\",\"id\":" + id + ",\"error\":{\"code\":" + str(code) + ",\"message\":" + json(msg) + "}}")
+}
+
+func mcp_serve() {
+    while true {
+        line := trim(input())
+        if line == "" { return }
+        if !json_valid(line) {
+            reply_error("null", -32700, "parse error")
+            continue
+        }
+        method := strv(field(line, ".method"))
+        id := field(line, ".id")
+        if id == "" {
+            // a notification: nothing to answer
+            continue
+        }
+        if method == "initialize" {
+            pv := field(line, ".params.protocolVersion")
+            if pv == "" { pv = "\"2025-03-26\"" }
+            reply(id, "{\"protocolVersion\":" + pv + ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"diavolo\",\"version\":" + json(version()) + "},\"instructions\":\"Check, inspect, fix and look at glTF/GLB models. Exit 2 from a check means problems were found: read issues[].\"}")
+        } else if method == "ping" {
+            reply(id, "{}")
+        } else if method == "tools/list" {
+            reply(id, tools_list())
+        } else if method == "tools/call" {
+            name := strv(field(line, ".params.name"))
+            argjson := field(line, ".params.arguments")
+            if argjson == "" { argjson = "{}" }
+            reply(id, call_tool(name, argjson))
+        } else {
+            reply_error(id, -32601, "method not found: " + method)
+        }
+    }
+}
