@@ -1,0 +1,88 @@
+// Texture sanity: the maps a material points at are there, and are not blank or the wrong kind of picture.
+// Looks at a sample of at most 65,536 pixels of each image, once per image.
+
+// the image each material slot uses, as "image:role" in role order base, normal, metallic_roughness, occlusion, emissive
+func slot_images(g) (list) {
+    list = make([]string, 0)
+    paths := []string{".pbrMetallicRoughness.baseColorTexture.index", ".normalTexture.index", ".pbrMetallicRoughness.metallicRoughnessTexture.index", ".occlusionTexture.index", ".emissiveTexture.index"}
+    roles := []string{"base_color", "normal", "metallic_roughness", "occlusion", "emissive"}
+    seen := make(map[string]int)
+    m := 0
+    while m < len(g.materials) {
+        r := 0
+        while r < len(paths) {
+            ti := geti(g.materials[m], paths[r], -1)
+            if ti >= 0 {
+                si := texture_source(g, ti)
+                key := str(si) + ":" + roles[r]
+                if si >= 0 && !has(seen, key) {
+                    seen[key] = 1
+                    list = append(list, key)
+                }
+            }
+            r = r + 1
+        }
+        m = m + 1
+    }
+}
+
+func tex_check(g, path, images) (issues, notes) {
+    issues = make([]string, 0)
+    notes = make([]string, 0)
+    slots := slot_images(g)
+    i := 0
+    while i < len(slots) {
+        parts := split(slots[i], ":")
+        i = i + 1
+        k := parse_int(parts[0])
+        role := parts[1]
+        if k >= len(images) {
+            issues = issue(issues, "texture_missing", "a " + role + " texture points at image " + str(k) + ", which does not exist")
+            continue
+        }
+        label := "image " + str(k) + " (" + role + ")"
+        data := image_data(g, path, images[k])
+        if len(data) == 0 {
+            issues = issue(issues, "texture_missing", label + " cannot be read (file missing, or outside its buffer)")
+            continue
+        }
+        im := decode_image(data)
+        if im.w == 0 { continue }
+        total := im.w * im.h
+        step := 1
+        if total > 65536 { step = total / 65536 }
+        lo := []int{255, 255, 255, 255}
+        hi := []int{0, 0, 0, 0}
+        sum := []int{0, 0, 0, 0}
+        n := 0
+        p := 0
+        while p < total {
+            v := im.px[p]
+            a := 255
+            if len(im.a) > 0 { a = im.a[p] }
+            ch := []int{(v / 65536) % 256, (v / 256) % 256, v % 256, a}
+            c := 0
+            while c < 4 {
+                if ch[c] < lo[c] { lo[c] = ch[c] }
+                if ch[c] > hi[c] { hi[c] = ch[c] }
+                sum[c] = sum[c] + ch[c]
+                c = c + 1
+            }
+            n = n + 1
+            p = p + step
+        }
+        solid := hi[0] - lo[0] < 3 && hi[1] - lo[1] < 3 && hi[2] - lo[2] < 3
+        if role == "normal" {
+            if solid && abs(sum[0] / n - 128) < 6 && abs(sum[1] / n - 128) < 6 && sum[2] / n > 240 {
+                issues = issue(issues, "texture_blank", label + " is a flat normal map (every pixel points straight out), so it does nothing")
+            } else if sum[2] / n < 140 {
+                issues = issue(issues, "normal_map_suspect", label + " does not look like a tangent normal map (its blue channel averages " + str(sum[2] / n) + " of 255; it is a colour image, or the wrong channels)")
+            }
+        } else if role == "base_color" {
+            if hi[3] < 8 { issues = issue(issues, "texture_blank", label + " is fully transparent") }
+            else if solid { notes = append(notes, label + " is one solid colour (" + str(sum[0] / n) + "," + str(sum[1] / n) + "," + str(sum[2] / n) + ")") }
+        } else if solid {
+            notes = append(notes, label + " is one solid value (" + str(sum[0] / n) + "," + str(sum[1] / n) + "," + str(sum[2] / n) + "), the same as a factor")
+        }
+    }
+}

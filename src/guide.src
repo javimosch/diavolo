@@ -9,6 +9,8 @@ func guide() {
     println("  triangles and inconsistent winding go to notes[]; --closed makes open edges an issue (not_watertight)")
     println("  rig (skins): rig_bad_joint, rig_disconnected, rig_unweighted, rig_weights_not_normalized, rig_over_4_influences,")
     println("  rig_no_skin, rig_no_weights; joint counts and unused joints go to notes[]")
+    println("  texture maps: texture_missing, texture_blank (flat normal map, fully transparent base colour), normal_map_suspect;")
+    println("  solid colour maps go to notes[]. UV: notes for mirrored faces and islands closer than 4 texels")
     println("  budgets: --profile web|mobile|desktop|unreal (limits for triangles, texture side, texture MB, materials, draw calls), or")
     println("  --max-tris n --max-texture px --max-texture-mb n --max-materials n --max-draw-calls n; --pow2 (unreal implies it)")
     println("  codes: budget_tris, budget_texture, budget_memory, budget_materials, budget_draw_calls, texture_not_pow2")

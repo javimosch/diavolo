@@ -10,6 +10,15 @@ def png(w, h):
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
 
 
+def solid_png(w, h, rgba):
+    """a one-colour PNG; with an alpha value it is RGBA"""
+    def chunk(tag, data):
+        return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
+    kind = 6 if len(rgba) == 4 else 2
+    rows = b"".join(b"\0" + bytes(rgba) * w for _ in range(h))
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, kind, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(rows)) + chunk(b"IEND", b"")
+
+
 def box(sx, sy, sz):
     """24 vertices, 12 triangles, standing on y=0"""
     pos, uv, idx = [], [], []
@@ -152,6 +161,29 @@ def atlas(gap):
     return lay
 
 
+def textured(role, rgba=None, uri=None):
+    """a house whose material has one more map: role normal, or base to replace the base colour texture"""
+    g, blob = house()
+    blob = bytearray(blob)
+    img = {"uri": uri} if uri else {"mimeType": "image/png"}
+    if not uri:
+        while len(blob) % 4:
+            blob.append(0)
+        data = solid_png(4, 4, rgba)
+        g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+        blob.extend(data)
+        img["bufferView"] = len(g["bufferViews"]) - 1
+    g["images"].append(img)
+    g["textures"].append({"source": len(g["images"]) - 1})
+    mat = g["materials"][0]
+    if role == "normal":
+        mat["normalTexture"] = {"index": len(g["textures"]) - 1}
+    else:
+        mat["pbrMetallicRoughness"]["baseColorTexture"] = {"index": len(g["textures"]) - 1}
+    g["buffers"][0]["byteLength"] = len(blob)
+    return g, bytes(blob)
+
+
 def only_walls(change):
     return lambda name, uv: change(uv) if name == "walls" else uv
 
@@ -195,6 +227,12 @@ def main(out):
                       ("disconnected", ["rig_disconnected"]), ("noweights", ["rig_no_weights"])):
         open(os.path.join(out, "rig_%s.glb" % v), "wb").write(glb(*skinned(v)))
         manifest.append({"file": "rig_%s.glb" % v, "faults": faults, "args": []})
+    for name, faults, args in (("tex_flat_normal", ["texture_blank"], ()), ("tex_wrong_normal", ["normal_map_suspect"], ()), ("tex_missing", ["texture_missing"], ()),
+                               ("tex_clear", ["texture_blank"], ())):
+        built = {"tex_flat_normal": textured("normal", (128, 128, 255)), "tex_wrong_normal": textured("normal", (200, 50, 40)),
+                 "tex_missing": textured("normal", uri="nope.png"), "tex_clear": textured("base", (10, 200, 10, 0))}[name]
+        open(os.path.join(out, name + ".glb"), "wb").write(glb(*built))
+        manifest.append({"file": name + ".glb", "faults": faults, "args": []})
     open(os.path.join(out, "open_box.glb"), "wb").write(glb(*house(drop=2)))
     manifest.append({"file": "open_box.glb", "faults": [], "args": []})
     json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)

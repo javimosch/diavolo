@@ -368,6 +368,16 @@ func check(path, want) (report, code) {
     }
     if alone {
         i = 0
+        while i < len(s.tex_issues) {
+            issues = append(issues, s.tex_issues[i])
+            i = i + 1
+        }
+        i = 0
+        while i < len(s.tex_notes) {
+            notes = append(notes, s.tex_notes[i])
+            i = i + 1
+        }
+        i = 0
         while i < len(s.rig_issues) {
             issues = append(issues, s.rig_issues[i])
             i = i + 1
