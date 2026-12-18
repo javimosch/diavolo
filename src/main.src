@@ -1,5 +1,5 @@
 func version() (v) {
-    v = "0.18.4"
+    v = "0.18.5"
 }
 
 func main() {

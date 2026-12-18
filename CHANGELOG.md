@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.5
+
+- `render` no longer allocates three small slices for every triangle's normal (about 150 bytes a triangle, 750 MB for a 5M-triangle city).
+
 ## 0.18.4
 
 - Pictures are cut to the size they are used at while they are unpacked, never held whole: `render --retro` (256 px) and the texture

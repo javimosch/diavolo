@@ -293,10 +293,19 @@ func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz, blended, fogk, 
         fx := p[6] - p[0]
         fy := p[7] - p[1]
         fz := p[8] - p[2]
-        nrm := norm3([]float{ey*fz - ez*fy, ez*fx - ex*fz, ex*fy - ey*fx})
+        // the face normal in plain numbers: a slice per triangle was most of the memory of a big scene
+        nx := ey*fz - ez*fy
+        ny := ez*fx - ex*fz
+        nz := ex*fy - ey*fx
+        nl := sqrt(nx*nx + ny*ny + nz*nz)
+        if nl > 0.0 {
+            nx = nx / nl
+            ny = ny / nl
+            nz = nz / nl
+        }
         face := 1.0
-        if dot3(nrm, v.pos[0]-p[0], v.pos[1]-p[1], v.pos[2]-p[2]) < 0.0 { face = -1.0 }
-        lit := (nrm[0]*0.40 + nrm[1]*0.82 + nrm[2]*0.41) * face
+        if nx*(v.pos[0]-p[0]) + ny*(v.pos[1]-p[1]) + nz*(v.pos[2]-p[2]) < 0.0 { face = -1.0 }
+        lit := (nx*0.40 + ny*0.82 + nz*0.41) * face
         shade := 0.45 + 0.6*fmax(lit, 0.0)
         if steps > 0 { shade = floor(shade * float(steps) + 0.5) / float(steps) }
         ti := s.tex[t]
