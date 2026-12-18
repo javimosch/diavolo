@@ -1,0 +1,266 @@
+// diavolo silhouette: the outline of a model from five fixed directions, measured on a grid.
+// Alone: size, area, how full its box is and how mirror-symmetric it is, per view.
+// With --against: how much two models' outlines overlap in each view (intersection over union), in a shared frame.
+
+func sil_views() (v) {
+    v = []string{"front", "side", "top", "iso_a", "iso_b"}
+}
+
+func sil_u(view, x, y, z) (u) {
+    u = x
+    if view == "side" { u = z }
+    if view == "iso_a" { u = (x + z) * 0.70710678 }
+    if view == "iso_b" { u = (x - z) * 0.70710678 }
+}
+
+func sil_v(view, x, y, z) (v) {
+    v = y
+    if view == "top" { v = z }
+}
+
+// the extent of a model's box in a view: umin, umax, vmin, vmax
+func sil_box(s, view) (u0, u1, v0, v1) {
+    u0 = 1000000000.0
+    u1 = -1000000000.0
+    v0 = 1000000000.0
+    v1 = -1000000000.0
+    c := 0
+    while c < 8 {
+        x := s.lo[0]
+        y := s.lo[1]
+        z := s.lo[2]
+        if c % 2 == 1 { x = s.hi[0] }
+        if (c / 2) % 2 == 1 { y = s.hi[1] }
+        if c >= 4 { z = s.hi[2] }
+        u := sil_u(view, x, y, z)
+        v := sil_v(view, x, y, z)
+        u0 = fmin(u0, u)
+        u1 = fmax(u1, u)
+        v0 = fmin(v0, v)
+        v1 = fmax(v1, v)
+        c = c + 1
+    }
+}
+
+func edge(ax, ay, bx, by, px, py) (e) {
+    e = (bx - ax) * (py - ay) - (by - ay) * (px - ax)
+}
+
+// the filled pixels of the outline: n x n, one byte of 0 or 1 each, in the frame [u0, u0 + span] x [v0, v0 + span]
+func sil_mask(s, view, u0, v0, span, n) (m) {
+    m = make([]int, n * n)
+    scale := float(n) / span
+    t := 0
+    count := len(s.pos) / 9
+    while t < count {
+        b := t * 9
+        t = t + 1
+        ax := (sil_u(view, s.pos[b], s.pos[b+1], s.pos[b+2]) - u0) * scale
+        ay := (sil_v(view, s.pos[b], s.pos[b+1], s.pos[b+2]) - v0) * scale
+        bx := (sil_u(view, s.pos[b+3], s.pos[b+4], s.pos[b+5]) - u0) * scale
+        by := (sil_v(view, s.pos[b+3], s.pos[b+4], s.pos[b+5]) - v0) * scale
+        cx := (sil_u(view, s.pos[b+6], s.pos[b+7], s.pos[b+8]) - u0) * scale
+        cy := (sil_v(view, s.pos[b+6], s.pos[b+7], s.pos[b+8]) - v0) * scale
+        x0 := int(floor(fmin(ax, fmin(bx, cx))))
+        x1 := int(floor(fmax(ax, fmax(bx, cx))))
+        y0 := int(floor(fmin(ay, fmin(by, cy))))
+        y1 := int(floor(fmax(ay, fmax(by, cy))))
+        if x0 < 0 { x0 = 0 }
+        if y0 < 0 { y0 = 0 }
+        if x1 > n - 1 { x1 = n - 1 }
+        if y1 > n - 1 { y1 = n - 1 }
+        area := edge(ax, ay, bx, by, cx, cy)
+        // a pixel holding a corner counts, so thin triangles do not vanish
+        if int(floor(ax)) >= 0 && int(floor(ax)) < n && int(floor(ay)) >= 0 && int(floor(ay)) < n { m[int(floor(ay)) * n + int(floor(ax))] = 1 }
+        if int(floor(bx)) >= 0 && int(floor(bx)) < n && int(floor(by)) >= 0 && int(floor(by)) < n { m[int(floor(by)) * n + int(floor(bx))] = 1 }
+        if int(floor(cx)) >= 0 && int(floor(cx)) < n && int(floor(cy)) >= 0 && int(floor(cy)) < n { m[int(floor(cy)) * n + int(floor(cx))] = 1 }
+        if abs(area) < 0.000001 { continue }
+        y := y0
+        while y <= y1 {
+            x := x0
+            while x <= x1 {
+                px := float(x) + 0.5
+                py := float(y) + 0.5
+                e0 := edge(bx, by, cx, cy, px, py)
+                e1 := edge(cx, cy, ax, ay, px, py)
+                e2 := edge(ax, ay, bx, by, px, py)
+                if (area > 0.0 && e0 >= 0.0 && e1 >= 0.0 && e2 >= 0.0) || (area < 0.0 && e0 <= 0.0 && e1 <= 0.0 && e2 <= 0.0) { m[y * n + x] = 1 }
+                x = x + 1
+            }
+            y = y + 1
+        }
+    }
+}
+
+func sil_count(m) (c) {
+    c = 0
+    i := 0
+    while i < len(m) {
+        c = c + m[i]
+        i = i + 1
+    }
+}
+
+func sil_iou(a, b) (iou) {
+    inter := 0
+    uni := 0
+    i := 0
+    while i < len(a) {
+        if a[i] == 1 && b[i] == 1 { inter = inter + 1 }
+        if a[i] == 1 || b[i] == 1 { uni = uni + 1 }
+        i = i + 1
+    }
+    iou = 1.0
+    if uni > 0 { iou = float(inter) / float(uni) }
+}
+
+// the mask's pixel box: x0, x1, y0, y1 (-1 when empty)
+func sil_extent(m, n) (x0, x1, y0, y1) {
+    x0 = -1
+    x1 = -1
+    y0 = -1
+    y1 = -1
+    y := 0
+    while y < n {
+        x := 0
+        while x < n {
+            if m[y * n + x] == 1 {
+                if x0 < 0 || x < x0 { x0 = x }
+                if x > x1 { x1 = x }
+                if y0 < 0 || y < y0 { y0 = y }
+                if y > y1 { y1 = y }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+}
+
+// how alike the outline and its mirror image (about the middle of its own width) are
+func sil_symmetry(m, n) (sym) {
+    x0, x1, y0, y1 := sil_extent(m, n)
+    sym = 1.0
+    if x0 < 0 { return sym }
+    mirror := make([]int, n * n)
+    y := 0
+    while y < n {
+        x := 0
+        while x < n {
+            if m[y * n + x] == 1 {
+                mx := x0 + x1 - x
+                if mx >= 0 && mx < n { mirror[y * n + mx] = 1 }
+            }
+            x = x + 1
+        }
+        y = y + 1
+    }
+    sym = sil_iou(m, mirror)
+}
+
+func sil_fail(msg) {
+    println("{\"error\":" + json(msg) + "}")
+    quit(1)
+}
+
+func sil_round(v) (s) {
+    s = str(round(v * 1000.0) / 1000.0)
+}
+
+func silhouette_cli(a) {
+    path := a[2]
+    against := ""
+    out := ""
+    n := 256
+    limit := 0.95
+    i := 3
+    while i < len(a) {
+        if i + 1 >= len(a) { sil_fail("option " + a[i] + " needs a value") }
+        if a[i] == "--against" { against = a[i+1] } else if a[i] == "-o" { out = a[i+1] } else if a[i] == "--size" { n = parse_int(a[i+1]) } else if a[i] == "--min-iou" { limit = parse_float(a[i+1]) } else { sil_fail("unknown option " + a[i]) }
+        i = i + 2
+    }
+    if n < 32 || n > 1024 { sil_fail("--size must be 32..1024") }
+    s := load_soup(path, false)
+    if s.err != "" { sil_fail(path + ": " + s.err) }
+    r := s
+    if against != "" {
+        r = load_soup(against, false)
+        if r.err != "" { sil_fail(against + ": " + r.err) }
+    }
+    views := sil_views()
+    rows := make([]string, 0)
+    issues := make([]string, 0)
+    sheet := make([]int, n * n * len(views) * 2)
+    sw := n * len(views)
+    sh := n
+    if against != "" { sh = n }
+    vi := 0
+    while vi < len(views) {
+        view := views[vi]
+        u0, u1, v0, v1 := sil_box(s, view)
+        if against != "" {
+            ru0, ru1, rv0, rv1 := sil_box(r, view)
+            u0 = fmin(u0, ru0)
+            u1 = fmax(u1, ru1)
+            v0 = fmin(v0, rv0)
+            v1 = fmax(v1, rv1)
+        }
+        span := fmax(u1 - u0, v1 - v0)
+        if span < 0.000001 { span = 0.000001 }
+        pad := span * 0.04
+        u0 = u0 - pad
+        v0 = v0 - pad
+        span = span + 2.0 * pad
+        m := sil_mask(s, view, u0, v0, span, n)
+        px := span / float(n)
+        x0, x1, y0, y1 := sil_extent(m, n)
+        area := float(sil_count(m)) * px * px
+        wd := 0.0
+        ht := 0.0
+        fill := 0.0
+        if x0 >= 0 {
+            wd = float(x1 - x0 + 1) * px
+            ht = float(y1 - y0 + 1) * px
+            fill = float(sil_count(m)) / float((x1 - x0 + 1) * (y1 - y0 + 1))
+        }
+        row := "{\"view\":" + json(view) + ",\"width\":" + sil_round(wd) + ",\"height\":" + sil_round(ht) + ",\"area\":" + sil_round(area) + ",\"fill\":" + sil_round(fill) + ",\"symmetry\":" + sil_round(sil_symmetry(m, n))
+        mr := make([]int, 0)
+        if against != "" {
+            mr = sil_mask(r, view, u0, v0, span, n)
+            iou := sil_iou(m, mr)
+            row = row + ",\"iou\":" + sil_round(iou)
+            if iou < limit { issues = issue(issues, "silhouette_changed", view + ": the outlines overlap " + sil_round(iou * 100.0) + "% (limit " + sil_round(limit * 100.0) + "%)") }
+        }
+        rows = append(rows, row + "}")
+        if out != "" {
+            y := 0
+            while y < n {
+                x := 0
+                while x < n {
+                    a1 := m[y * n + x]
+                    b1 := 0
+                    if against != "" { b1 = mr[y * n + x] }
+                    c := 16777215
+                    if a1 == 0 && b1 == 0 { c = 2763306 }
+                    if a1 == 1 && b1 == 0 { c = 15680580 }
+                    if a1 == 0 && b1 == 1 { c = 3900150 }
+                    if a1 == 1 && b1 == 1 { c = 15921906 }
+                    if against == "" && a1 == 1 { c = 15921906 }
+                    sheet[(n - 1 - y) * sw + vi * n + x] = c
+                    x = x + 1
+                }
+                y = y + 1
+            }
+        }
+        vi = vi + 1
+    }
+    if out != "" {
+        img := Img{w: sw, h: sh, px: sheet, a: make([]int, 0)}
+        if write_png(out, img) < 0 { sil_fail("cannot write " + out) }
+    }
+    report := "{\"file\":" + json(path) + ","
+    if against != "" { report = report + "\"against\":" + json(against) + "," }
+    report = report + "\"views\":[" + join(rows, ",") + "],\"issues\":[" + join(issues, ",") + "]}"
+    println(report)
+    if len(issues) > 0 { quit(2) }
+    quit(0)
+}

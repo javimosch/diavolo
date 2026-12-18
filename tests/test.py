@@ -85,6 +85,23 @@ with tempfile.TemporaryDirectory() as d:
                  ["fix", os.path.join(d, "good.glb"), "-o", fx + ".gltf"], ["fix", os.path.join(d, "good.glb"), "-o", fx, "--origin", "left"]):
         p = run(*args)
         expect("fix refuses " + " ".join(args[2:]), p.returncode == 1 and "error" in p.stdout, p.stdout)
+    # silhouette: five outlines, and how much two models' outlines overlap
+    gl = os.path.join(d, "good.glb")
+    p = run("silhouette", gl)
+    r = json.loads(p.stdout)
+    front = r["views"][0]
+    expect("silhouette views", p.returncode == 0 and [v["view"] for v in r["views"]] == ["front", "side", "top", "iso_a", "iso_b"], p.stdout[:400])
+    expect("silhouette front size", abs(front["width"] - 6.0) < 0.2 and abs(front["height"] - 4.0) < 0.2 and front["fill"] > 0.95 and front["symmetry"] > 0.95, p.stdout[:400])
+    p = run("silhouette", gl, "--against", gl)
+    expect("silhouette against itself", p.returncode == 0 and all(v["iou"] > 0.999 for v in json.loads(p.stdout)["views"]), p.stdout[:400])
+    for other in ("too_big", "floating"):
+        p = run("silhouette", gl, "--against", os.path.join(d, other + ".glb"))
+        expect("silhouette differs from " + other, p.returncode == 2 and "silhouette_changed" in [i["code"] for i in json.loads(p.stdout)["issues"]], p.stdout[:400])
+    sp = os.path.join(d, "sil.png")
+    run("silhouette", gl, "--against", os.path.join(d, "floating.glb"), "-o", sp)
+    expect("silhouette picture", open(sp, "rb").read(8) == b"\x89PNG\r\n\x1a\n", "no png")
+    p = run("silhouette", os.path.join(d, "absent.glb"))
+    expect("silhouette refuses a missing file", p.returncode == 1 and "error" in p.stdout, p.stdout)
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):
