@@ -13,9 +13,9 @@ line tool should copy (use Blender, Angelo or Sculta for it). So the list has tw
   it, fix small things in it, hand it to an engine. Each item is one Angelo feature that has a file-level, headless version.
 - **Out of scope** (O): listed at the bottom with the reason. Not counted in the score, and not hidden either.
 
-Score = done items / in-scope items. Against the whole of Angelo the share is far smaller (see "Out of scope").
+Score = done items / (in-scope items - skipped items). Against the whole of Angelo the share is far smaller (see "Out of scope").
 
-Status: `done` (with the version), `next`, or `later`.
+Status: `done` (with the version), `next`, `later`, or `skipped` (with the reason; skipped rows leave the score).
 
 ## In scope
 
@@ -38,16 +38,16 @@ Status: `done` (with the version), `next`, or `later`.
 | 15 | Volume checks: watertight, holes, flipped normals, inside-out (negative scale) | `check` | done 0.12 |
 | 16 | Degenerate and duplicate geometry, loose vertices, non-finite numbers | `check` | done 0.12 |
 | 17 | Gap or overlap between two parts | `check --parts-gap` | later |
-| 18 | Cross-section through a mesh | `section` | later |
+| 18 | Cross-section through a mesh | `section` | skipped: not worth the code: `silhouette` and `shot` cover it |
 | 19 | Silhouette audit across views, and against a reference | `silhouette` | done 0.14 |
 | 20 | Rig check: joints, hierarchy, weights add to 1, at most 4 influences, unweighted vertices | `check` | done 0.13 |
-| 21 | Humanoid rig bone names mapped to a standard skeleton | `check --rig humanoid` | later |
-| 22 | Animation read: clips, length, channels, bad keys, loop pop | `inspect`, `check` | later |
-| 23 | Morph targets: count, names, the 52 ARKit face shapes | `check --morphs arkit` | later |
+| 21 | Humanoid rig bone names mapped to a standard skeleton | `check --rig humanoid` | skipped: ossature does humanoid rigging |
+| 22 | Animation read: clips, length, channels, bad keys, loop pop | `inspect`, `check` | skipped: elan does animation clips; `inspect` lists clips and lengths |
+| 23 | Morph targets: count, names, the 52 ARKit face shapes | `check --morphs arkit` | skipped: face animation, elan's side; `inspect` lists morph target names |
 | 24 | Engine export read-back with budgets: web, Godot, Unity, Unreal profiles | `check --profile` | done 0.13 |
 | 25 | Fix origin and scale: put the origin at the base or centre, scale to a height | `fix` | done 0.13 |
 | 26 | Weld duplicate vertices, drop unused data | `fix` | later |
-| 27 | Convert: .gltf to .glb and back, resize textures | `convert` | later |
+| 27 | Convert: .gltf to .glb and back, resize textures | `convert` | skipped: needs a GLB writer and image encoders for little gain |
 | 28 | LOD set check: each level smaller, same footprint | `check --lods` | later |
 | 29 | Layout scenes from a JSON description and draw them | `scene` | done 0.4 (experimental) |
 | 30 | Agent tool surface: the tools callable directly by an external agent (Angelo: MCP and CLI) | `diavolo mcp` | done 0.14 |
@@ -75,3 +75,4 @@ Updated with each release.
 | 0.12.0 | 14 | 31 | 45% |
 | 0.13.0 | 18 | 31 | 58% |
 | 0.14.0 | 20 | 31 | 65% |
+| 0.14.0, 5 rows skipped (see the table) | 20 | 26 | 77% |

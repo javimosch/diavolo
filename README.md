@@ -26,10 +26,12 @@ scene) Sculta 0.4.7.
 
 ## How much of Angelo, and how fast
 
-- **Coverage: 20 of 31 (65%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
+- **Coverage: 20 of 26 (77%).** The 31 are the things in Angelo's release notes that make sense on a model *file* from a
   command line: read it, inspect it, check it, see it, compare it, fix small things, check it against an engine's
   budget. Modeling, sculpting, cloth and other simulation, Cycles, AI media and the chat UI are left out of the 31 on
-  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. The list, the status of
+  purpose (they are authoring in a live scene); against all of Angelo the share is far smaller. Five rows were dropped from the 31 and are not counted: three belong to other tools (animation clips and
+  face animation to elan, humanoid rig bone names to ossature) and two are not worth the code (cross-section,
+  convert). The list, the status of
   each row and the next slices are in [docs/ROADMAP.md](docs/ROADMAP.md).
 - **Speed.** On 240 small models, one process: diavolo 0.18 s (0.05 s with 4 workers), Blender 5.2.4 1.7 s, Angelo
   2.5.0 1.6 s, each running the same work in one session; about 9 to 30 times faster. On one big plain mesh (653k
