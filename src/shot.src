@@ -52,7 +52,7 @@ func camera(view, center, radius, size) (cam) {
 
 // one triangle: screen x,y and depth z per corner, then attributes
 // kind 0 model, 1 ground grid (uv carries world x,z)
-func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp, alpha) {
+func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp, alpha, em, glow) {
     area := (sx[1]-sx[0])*(sy[2]-sy[0]) - (sy[1]-sy[0])*(sx[2]-sx[0])
     if area < 0.000001 && area > -0.000001 { return }
     x0 := int(floor(fmin(sx[0], fmin(sx[1], sx[2]))))
@@ -119,6 +119,25 @@ func raster(px, zb, w, h, sx, sy, sz, uv, col, shade, im, textured, kind, persp,
                     cr := clamp8(int(r*light*255.0))
                     cg := clamp8(int(g*light*255.0))
                     cb := clamp8(int(bl*light*255.0))
+                    if glow > 0.0 {
+                        // emitted light adds to the lit colour; no emissive picture means the base colour glows
+                        er := r
+                        eg := g
+                        eb := bl
+                        if em.w > 0 {
+                            ex := int((tu - floor(tu)) * float(em.w))
+                            ey := int((tv - floor(tv)) * float(em.h))
+                            if ex >= em.w { ex = em.w - 1 }
+                            if ey >= em.h { ey = em.h - 1 }
+                            et := em.px[ey*em.w+ex]
+                            er = float(et / 65536) / 255.0
+                            eg = float((et / 256) % 256) / 255.0
+                            eb = float(et % 256) / 255.0
+                        }
+                        cr = clamp8(cr + int(er*glow*255.0))
+                        cg = clamp8(cg + int(eg*glow*255.0))
+                        cb = clamp8(cb + int(eb*glow*255.0))
+                    }
                     if under {
                         cr = (cr + px[at]/65536) / 2
                         cg = (cg + (px[at]/256)%256) / 2
@@ -229,9 +248,9 @@ func render(s, view, center, radius, size, flat) (px) {
         if flat { shade = 1.0 }
         project(cam, p, size, sx, sy, sz)
         if s.tex[t] >= 0 {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp, s.alpha[t])
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, s.images[s.tex[t]], true, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t])
         } else {
-            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp, s.alpha[t])
+            raster(px, zb, size, size, sx, sy, sz, uv, col, shade, none, false, 0, cam.persp, s.alpha[t], emimg(s, t, none), s.glow[t])
         }
         t = t + 1
     }
@@ -250,7 +269,7 @@ func render(s, view, center, radius, size, flat) (px) {
             step := grid_step(radius)
             quv := []float{q[0]/step, q[2]/step, q[3]/step, q[5]/step, q[6]/step, q[8]/step}
             project(cam, q, size, sx, sy, sz)
-            raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp, 0.0)
+            raster(px, zb, size, size, sx, sy, sz, quv, gc, 1.0, none, false, 1, cam.persp, 0.0, none, 0.0)
             t = t + 1
         }
     }
@@ -423,4 +442,10 @@ func fmin(a, b) (v) {
 func fmax(a, b) (v) {
     v = a
     if b > a { v = b }
+}
+
+// the emissive picture of triangle t, or none
+func emimg(s, t, none) (im) {
+    im = none
+    if s.glow[t] > 0.0 && s.emit[t] >= 0 { im = s.images[s.emit[t]] }
 }

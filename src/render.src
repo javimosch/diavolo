@@ -288,9 +288,9 @@ func draw_inst(px, zb, v, s, in, radius, p, uv, col, sx, sy, sz, blended) (seen)
         shade := 0.45 + 0.6*fmax(lit, 0.0)
         ti := s.tex[t]
         if ti >= 0 {
-            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, s.images[ti], true, 0, true, s.alpha[t])
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, s.images[ti], true, 0, true, s.alpha[t], emimg(s, t, none), s.glow[t])
         } else {
-            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, none, false, 0, true, s.alpha[t])
+            raster(px, zb, v.w, v.h, sx, sy, sz, uv, col, shade, none, false, 0, true, s.alpha[t], emimg(s, t, none), s.glow[t])
         }
         t = t + 1
     }

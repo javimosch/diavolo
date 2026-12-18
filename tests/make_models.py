@@ -186,6 +186,20 @@ def textured(role, rgba=None, uri=None):
     return g, bytes(blob)
 
 
+def glowing(strength):
+    """a house in dark paint, giving off red light (KHR_materials_emissive_strength when strength is given)"""
+    g, blob = model([("walls", (6, 3, 5), (0, 0, 0)), ("roof", (6, 1, 5), (0, 3, 0))], False)
+    mat = {"pbrMetallicRoughness": {"baseColorFactor": [0.05, 0.05, 0.05, 1]}}
+    if strength:
+        mat["emissiveFactor"] = [1, 0.1, 0.1]
+        mat["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": strength}}
+        g["extensionsUsed"] = ["KHR_materials_emissive_strength"]
+    g["materials"] = [mat]
+    for m in g["meshes"]:
+        m["primitives"][0]["material"] = 0
+    return g, blob
+
+
 def only_walls(change):
     return lambda name, uv: change(uv) if name == "walls" else uv
 
@@ -237,6 +251,8 @@ def main(out):
                  "tex_missing": textured("normal", uri="nope.png"), "tex_clear": textured("base", (10, 200, 10, 0))}[name]
         open(os.path.join(out, name + ".glb"), "wb").write(glb(*built))
         manifest.append({"file": name + ".glb", "faults": faults, "args": []})
+    open(os.path.join(out, "dark.glb"), "wb").write(glb(*glowing(0)))
+    open(os.path.join(out, "glow.glb"), "wb").write(glb(*glowing(3)))
     open(os.path.join(out, "open_box.glb"), "wb").write(glb(*house(drop=2)))
     manifest.append({"file": "open_box.glb", "faults": [], "args": []})
     json.dump(manifest, open(os.path.join(out, "manifest.json"), "w"), indent=1)

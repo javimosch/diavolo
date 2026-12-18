@@ -191,6 +191,14 @@ with tempfile.TemporaryDirectory() as d:
     pw = run("weld", os.path.join(d, "outside.gltf"), "-o", os.path.join(d, "outside_w.glb"))
     expect("weld embeds picture files", pw.returncode == 0 and json.loads(pw.stdout)["images_embedded"] == 1 and json.loads(run("inspect", os.path.join(d, "outside_w.glb")).stdout)["images"][0]["size"] == "4x4", pw.stdout[:300])
     expect("convert refuses the same kind", run("convert", gl, "-o", os.path.join(d, "x.glb")).returncode == 1, "same")
+    # emissive: a surface that gives off light is drawn brighter than the same one that does not
+    for verb in ("shot", "render"):
+        pass
+    a, b = os.path.join(d, "dark.png"), os.path.join(d, "glow.png")
+    run("shot", os.path.join(d, "dark.glb"), "-o", a, "--size", "128", "--views", "34", "--no-labels")
+    run("shot", os.path.join(d, "glow.glb"), "-o", b, "--size", "128", "--views", "34", "--no-labels")
+    pd = run("diff", a, b)
+    expect("emissive light shows in shot", pd.returncode == 2 and json.loads(pd.stdout)["changed_pct"] > 5, pd.stdout)
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):
