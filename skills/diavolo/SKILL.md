@@ -24,6 +24,7 @@ Then run `diavolo guide`: it is the full reference for the installed version.
     diavolo silhouette a.glb --against b.glb -o outlines.png   # outlines from five views; overlap per view
     diavolo weld in.glb -o out.glb              # merge identical vertices, drop unused data (not for Draco/meshopt files)
     diavolo convert in.gltf -o out.glb          # one .glb, pictures embedded; or .glb to .gltf + .bin
+    diavolo shrink m.glb -o small.glb --max-texture 256   # pictures cut to 256 px for a cheap viewer
     diavolo gap m.glb wheel body --max-gap 0.05   # parts apart or sunk into each other; also: density, lods
     diavolo mcp                                              # the commands as MCP tools over stdio
     diavolo fix in.glb -o out.glb --origin base --height 3   # origin at the base, scaled to 3 m

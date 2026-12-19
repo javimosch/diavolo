@@ -17,6 +17,7 @@ Exit codes: 0 clean, 2 problems found, 1 input unreadable. Run `diavolo guide` f
 Commands:
 
 - `diavolo weld in.glb -o out.glb`: merge identical vertices and drop unused data; `diavolo convert in.gltf -o out.glb` (or .glb to .gltf): change how it is stored
+- `diavolo shrink in.glb -o out.glb [--max-texture 256]`: cut pictures to a size (nearest), as PNG
 - `diavolo gap model.glb a b [--max-gap m] [--max-overlap m]`: distance or overlap of two parts' boxes
 - `diavolo density model.glb`: texels per metre per part; `diavolo lods lod0.glb lod1.glb ...`: levels smaller, same size
 - `diavolo mcp`: the commands as Model Context Protocol tools over stdio

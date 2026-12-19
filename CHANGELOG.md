@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.0
+
+- `diavolo shrink in.glb -o out.glb [--max-texture 256]`: pictures larger than the limit are cut down by dropping rows and columns
+  (nearest) and written back as PNG; picture files next to the model go inside. Pictures with alpha and compressed meshes are left alone
+  and listed in `kept`. Texture resizing was the part of `convert` left out in 0.16.
+
 ## 0.18.5
 
 - `render` no longer allocates three small slices for every triangle's normal (about 150 bytes a triangle, 750 MB for a 5M-triangle city).

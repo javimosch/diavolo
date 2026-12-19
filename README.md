@@ -79,6 +79,7 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo fix in.glb -o out.glb --origin base --height 3
     diavolo silhouette model.glb [--against other.glb] [-o outlines.png]
     diavolo weld in.glb -o out.glb                  merge identical vertices, drop unused data
+    diavolo shrink in.glb -o out.glb --max-texture 256   cut pictures to a size
     diavolo convert in.gltf -o out.glb              .gltf with files to one .glb, or back
     diavolo gap model.glb partA partB [--max-gap m] [--max-overlap m]
     diavolo density model.glb [--tolerance 4]       texels per metre per part
