@@ -94,7 +94,8 @@ func chunk(tag, data) (c) {
     c = bytes_concat(bytes_concat(be_bytes(len(data)), body), be_bytes(crc32(body)))
 }
 
-func write_png(path, m) (rc) {
+// a picture as the bytes of a PNG file (RGB; alpha is not kept)
+func png_bytes(m) (out) {
     stride := m.w * 3 + 1
     n := stride * m.h
     p := alloc(n)
@@ -121,10 +122,13 @@ func write_png(path, m) (rc) {
     ihdr := ptr_bytes(h, 13)
     free(h)
     sig := from_hex("89504e470d0a1a0a")
-    out := bytes_concat(sig, chunk("IHDR", ihdr))
+    out = bytes_concat(sig, chunk("IHDR", ihdr))
     out = bytes_concat(out, chunk("IDAT", zlib_compress(raw, 6)))
     out = bytes_concat(out, chunk("IEND", bytes("")))
-    rc = write_file_bytes(path, out)
+}
+
+func write_png(path, m) (rc) {
+    rc = write_file_bytes(path, png_bytes(m))
 }
 
 func clamp8(v) (c) {

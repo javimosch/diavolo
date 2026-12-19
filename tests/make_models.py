@@ -251,6 +251,7 @@ def main(out):
                  "tex_missing": textured("normal", uri="nope.png"), "tex_clear": textured("base", (10, 200, 10, 0))}[name]
         open(os.path.join(out, name + ".glb"), "wb").write(glb(*built))
         manifest.append({"file": name + ".glb", "faults": faults, "args": []})
+    open(os.path.join(out, "big_tex.glb"), "wb").write(glb(*house(tex_size=(64, 48))))
     open(os.path.join(out, "dark.glb"), "wb").write(glb(*glowing(0)))
     open(os.path.join(out, "glow.glb"), "wb").write(glb(*glowing(3)))
     open(os.path.join(out, "open_box.glb"), "wb").write(glb(*house(drop=2)))

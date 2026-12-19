@@ -210,6 +210,17 @@ with tempfile.TemporaryDirectory() as d:
     expect("a flat bar overlaps the cube", "object_overlap" in overlaps([bar, other]), str(overlaps([bar, other])))
     expect("the same bar turned 90 degrees does not", "object_overlap" not in overlaps([dict(bar, yaw=90), other]), str(overlaps([dict(bar, yaw=90), other])))
     expect("turned objects still collide with what they cross", "object_overlap" in overlaps([dict(bar, yaw=90), {"id": "d", "at": [13, 8], "size": [4, 4]}]), "cross")
+    # shrink: pictures cut to a size
+    bt, sm = os.path.join(d, "big_tex.glb"), os.path.join(d, "small_tex.glb")
+    p = run("shrink", bt, "-o", sm, "--max-texture", "16")
+    r = json.loads(p.stdout)
+    expect("shrink cuts the picture", p.returncode == 0 and r["shrunk"] == 1, p.stdout[:300])
+    q = json.loads(run("inspect", sm).stdout)
+    expect("the picture is 16 wide, 12 high", q["images"][0]["size"] == "16x12" and q["counts"]["meshes"] == 2, str(q["images"]))
+    expect("a shrunk model still checks and draws", run("check", sm, "--parts", "walls,roof").returncode == 0 and run("shot", sm, "-o", os.path.join(d, "sm.png"), "--size", "96", "--views", "34").returncode == 0, "check")
+    p = run("shrink", sm, "-o", os.path.join(d, "again.glb"), "--max-texture", "16")
+    expect("nothing to cut the second time", json.loads(p.stdout)["shrunk"] == 0, p.stdout[:300])
+    expect("shrink refuses a bad limit", run("shrink", bt, "-o", sm, "--max-texture", "2").returncode == 1, "limit")
     # budgets
     good = os.path.join(d, "good.glb")
     for prof in ("web", "mobile", "desktop", "unreal"):

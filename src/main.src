@@ -32,6 +32,10 @@ func main() {
         check_cli(a)
         return
     }
+    if len(a) >= 3 && a[1] == "shrink" {
+        shrink_cli(a)
+        return
+    }
     if len(a) >= 3 && a[1] == "weld" {
         weld_cli(a)
         return
@@ -86,6 +90,6 @@ func main() {
         if im.w == 0 || write_png(a[3], im) < 0 { exit(1) }
         return
     }
-    println("{\"error\":\"usage: diavolo check|inspect|fix|silhouette|convert|weld|gap|density|lods|mcp|shot|render|diff|scene|telemetry|guide|version\"}")
+    println("{\"error\":\"usage: diavolo check|inspect|fix|silhouette|convert|weld|shrink|gap|density|lods|mcp|shot|render|diff|scene|telemetry|guide|version\"}")
     exit(1)
 }
