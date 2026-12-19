@@ -1,0 +1,46 @@
+// the agent interface (cli-output-spec, cli-guide-spec): typed usage errors, guide and help-json as JSON.
+// Domain results keep diavolo's own contract: exit 0 clean, 2 issues found, 1 input unreadable.
+
+func usage_error(umsg) {
+    println("{\"ok\":false,\"error\":{\"code\":80,\"type\":\"invalid_arguments\",\"message\":" + json(umsg) + ",\"recoverable\":false,\"suggestions\":[\"diavolo help-json\"]}}")
+    exit(80)
+}
+
+func jarr(items) (s) {
+    s = "["
+    first := true
+    for _, it := range items {
+        if !first { s = s + "," }
+        s = s + json(it)
+        first = false
+    }
+    s = s + "]"
+}
+
+func guide_json() {
+    g := "{\"diavolo\":" + json("pre-render checks for 3D assets and scene layouts") + ","
+    g = g + "\"one_liner\":" + json("diavolo checks glTF/GLB models and scene layouts before a renderer or game sees them (size, origin, mesh health, rig, textures, budgets, overlaps) and can fix, weld, shrink, convert and render them. One JSON line per run.") + ","
+    g = g + "\"model\":{\"input\":" + json("a .glb or .gltf model, a scene.json, or two PNGs") + ",\"output\":" + json("one JSON line on stdout; issues carry a code and a part") + ",\"format\":" + json("run `diavolo guide --human` for every command, flag and issue code") + "},"
+    g = g + "\"loop\":" + jarr([]string{"diavolo check model.glb --profile web", "read issues[] and fix the model or run diavolo fix", "diavolo check again until exit 0"}) + ","
+    g = g + "\"concepts\":{\"issue\":" + json("a fault with a code (floating, inside_out, texture_missing, budget_tris, ...)") + ",\"profile\":" + json("a budget set: web, mobile, desktop or unreal") + ",\"note\":" + json("a finding that is not an issue") + "},"
+    g = g + "\"commands\":{\"check\":" + jarr([]string{"diavolo check MODEL.glb [--profile P] [--height m] [--footprint WxD]", "diavolo scene SCENE.json [--models DIR]", "diavolo gap MODEL A B", "diavolo density", "diavolo lods", "diavolo silhouette", "diavolo diff A.png B.png"}) + ",\"change\":" + jarr([]string{"diavolo fix IN -o OUT", "diavolo weld IN -o OUT", "diavolo shrink IN -o OUT", "diavolo convert IN -o OUT"}) + ",\"look\":" + jarr([]string{"diavolo shot MODEL -o out.png", "diavolo render MODEL -o out.png", "diavolo inspect MODEL"}) + ",\"inspect\":" + jarr([]string{"diavolo guide [--human]", "diavolo help-json", "diavolo version", "diavolo mcp"}) + ",\"maintenance\":" + jarr([]string{"diavolo telemetry [--off|--on]"}) + "},"
+    g = g + "\"examples\":[{\"goal\":" + json("check a model for a web game") + ",\"do\":" + jarr([]string{"diavolo check tree.glb --profile web"}) + "}],"
+    g = g + "\"gotchas\":" + jarr([]string{"exit 0 clean, 2 issues found, 1 input unreadable (domain errors keep this contract)", "usage errors exit 80 with a typed error", "diavolo mcp serves the same checks over MCP"}) + ","
+    g = g + "\"version\":" + json(version()) + ",\"see_also\":" + jarr([]string{"help-json", "version"}) + "}"
+    println("{\"ok\":true,\"version\":" + json(version()) + ",\"guide\":" + g + "}")
+}
+
+func help_json() {
+    j := "{\"ok\":true,\"tool\":\"diavolo\",\"version\":" + json(version()) + ",\"output\":\"json\",\"commands\":{"
+    j = j + "\"check\":{\"args\":[\"MODEL\"],\"flags\":[\"--profile P\",\"--height m\",\"--footprint WxD\",\"--parts a,b\",\"--tris n\",\"--no-ground\",\"--no-texture\",\"--closed\",\"--pow2\"],\"auth\":false},"
+    j = j + "\"fix\":{\"args\":[\"IN\"],\"flags\":[\"-o OUT\",\"--origin base|center|none\",\"--height m\",\"--scale f\"],\"auth\":false},"
+    j = j + "\"weld\":{\"args\":[\"IN\"],\"flags\":[\"-o OUT\"],\"auth\":false},\"shrink\":{\"args\":[\"IN\"],\"flags\":[\"-o OUT\",\"--max-texture N\"],\"auth\":false},\"convert\":{\"args\":[\"IN\"],\"flags\":[\"-o OUT\"],\"auth\":false},"
+    j = j + "\"gap\":{\"args\":[\"MODEL\",\"A\",\"B\"],\"flags\":[\"--max-gap m\",\"--max-overlap m\"],\"auth\":false},\"density\":{\"args\":[\"MODEL\"],\"auth\":false},\"lods\":{\"args\":[\"MODEL\"],\"auth\":false},\"silhouette\":{\"args\":[\"MODEL\"],\"auth\":false},"
+    j = j + "\"inspect\":{\"args\":[\"MODEL\"],\"auth\":false},\"scene\":{\"args\":[\"SCENE.json\"],\"flags\":[\"--models DIR\"],\"auth\":false},"
+    j = j + "\"shot\":{\"args\":[\"MODEL\"],\"flags\":[\"-o FILE\"],\"auth\":false},\"render\":{\"args\":[\"MODEL\"],\"flags\":[\"-o FILE\",\"--orbit n\"],\"auth\":false},\"diff\":{\"args\":[\"A.png\",\"B.png\"],\"flags\":[\"-o FILE\"],\"auth\":false},"
+    j = j + "\"mcp\":{\"args\":[],\"auth\":false},\"guide\":{\"args\":[],\"flags\":[\"--human\"],\"auth\":false},\"help-json\":{\"args\":[],\"auth\":false},\"version\":{\"args\":[],\"auth\":false},"
+    j = j + "\"telemetry\":{\"args\":[],\"flags\":[\"--off\",\"--on\"],\"auth\":false}},"
+    j = j + "\"exit_codes\":{\"0\":\"clean\",\"1\":\"input unreadable\",\"2\":\"issues found\",\"80\":\"invalid arguments\",\"90\":\"cannot save (telemetry)\",\"110\":\"internal error\"},"
+    j = j + "\"env\":[\"DIAVOLO_TELEMETRY=0\",\"DO_NOT_TRACK=1\"],\"see_also\":[\"guide\",\"version\"]}"
+    println(j)
+}

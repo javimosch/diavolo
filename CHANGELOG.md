@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.1
+
+- Agent interface (cli-output-spec, cli-guide-spec, 19 of 19 checks): `help-json` lists commands and exit codes; `guide` is JSON (`guide --human`
+  or `--help` prints the text); `version` prints `{"ok":true,"tool":"diavolo","version":...}`; an unknown or incomplete command is a typed
+  error with exit 80 (it was exit 1). Results and domain errors (exit 0 clean, 2 issues, 1 input unreadable) are unchanged.
+
 ## 0.19.0
 
 - `diavolo shrink in.glb -o out.glb [--max-texture 256]`: pictures larger than the limit are cut down by dropping rows and columns

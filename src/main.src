@@ -1,11 +1,19 @@
 func version() (v) {
-    v = "0.19.0"
+    v = "0.19.1"
 }
 
 func main() {
     a := args()
     if len(a) >= 2 && (a[1] == "--version" || a[1] == "version") {
-        println("diavolo " + version())
+        println("{\"ok\":true,\"tool\":\"diavolo\",\"version\":" + json(version()) + "}")
+        return
+    }
+    if len(a) >= 2 && a[1] == "help-json" {
+        help_json()
+        return
+    }
+    if len(a) >= 2 && a[1] == "guide" && !(len(a) >= 3 && a[2] == "--human") {
+        guide_json()
         return
     }
     if len(a) >= 2 && (a[1] == "guide" || a[1] == "--help" || a[1] == "help") {
@@ -90,6 +98,5 @@ func main() {
         if im.w == 0 || write_png(a[3], im) < 0 { exit(1) }
         return
     }
-    println("{\"error\":\"usage: diavolo check|inspect|fix|silhouette|convert|weld|shrink|gap|density|lods|mcp|shot|render|diff|scene|telemetry|guide|version\"}")
-    exit(1)
+    usage_error("unknown or incomplete command; try: diavolo help-json")
 }

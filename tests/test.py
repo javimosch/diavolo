@@ -51,10 +51,12 @@ with tempfile.TemporaryDirectory() as d:
     expect("against absent", p.returncode == 1 and "error" in p.stdout, p.stdout)
     junk = os.path.join(d, "junk.glb")
     open(junk, "wb").write(b"not a model at all")
-    for args in (["check", junk], ["shot", junk], ["check", os.path.join(d, "absent.glb")], ["check", junk, "--nope", "1"], ["nonsense"]):
+    for args in (["check", junk], ["shot", junk], ["check", os.path.join(d, "absent.glb")], ["check", junk, "--nope", "1"]):
         p = run(*args)
         expect("refuse " + " ".join(args), p.returncode == 1 and "error" in p.stdout, p.stdout)
-    expect("version", run("version").stdout.startswith("diavolo "))
+    expect("version", '"version":"' in run("version").stdout and json.loads(run("version").stdout)["ok"])
+    p = run("nonsense")
+    expect("unknown command is a typed usage error", p.returncode == 80 and json.loads(p.stdout)["error"]["type"] == "invalid_arguments", p.stdout)
     # mesh health: open edges are a note, an issue only when the caller wants closed parts
     ob = os.path.join(d, "open_box.glb")
     po = run("check", ob)
