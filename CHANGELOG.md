@@ -1,5 +1,8 @@
 # Changelog
 
+## unreleased
+- render: a parked vehicle given only `"at"` renders, as the scene format documents (it failed with "a vehicle without from"). Found building a street slice for the neon-rain-spike.
+
 ## 0.19.1
 
 - Agent interface (cli-output-spec, cli-guide-spec, 19 of 19 checks): `help-json` lists commands and exit codes; `guide` is JSON (`guide --human`

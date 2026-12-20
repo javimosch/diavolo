@@ -542,7 +542,8 @@ func render_cli(a) {
     while i < len(doc.vehicles) {
         m := doc.vehicles[i]
         i = i + 1
-        if len(m.from) < 2 { usage_fail("a vehicle without from [x,y]") }
+        if len(m.from) < 2 { m.from = m.at }   // a parked vehicle: at, as in the scene format
+        if len(m.from) < 2 { usage_fail("a vehicle without at or from [x,y]") }
         to := m.to
         if len(to) < 2 { to = m.from }
         f := 0.0

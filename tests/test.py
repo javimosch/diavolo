@@ -278,6 +278,12 @@ with tempfile.TemporaryDirectory() as d:
     p = run("render", layout, "-o", one, "--size", "160x90")
     r = json.loads(p.stdout)
     expect("render", p.returncode == 0 and r.get("tris_in_view") == 24 + 9 * 10 and not r.get("missing"), p.stdout)
+    # a parked vehicle given only "at" (the scene format) renders: render used to demand "from"
+    parked = os.path.join(d, "parked.json")
+    json.dump({"size": [40, 40], "camera": {"at": [20, 45, 25], "look": [20, 20, 0], "fov": 40},
+               "vehicles": [{"id": "p", "at": [18, 20], "yaw": 0, "model": "good.glb"}]}, open(parked, "w"))
+    p = run("render", parked, "-o", os.path.join(d, "parked.png"), "--size", "160x90", "--models", d)
+    expect("render parked vehicle (at only)", p.returncode == 0 and json.loads(p.stdout).get("tris_in_view", 0) > 0, p.stdout[:300])
     # retro look: small, fogged, textures capped, and a turn around the scene
     rl = os.path.join(d, "retro.png")
     p = run("render", os.path.join(d, "r.json"), "--retro", "-o", rl, "--models", d)

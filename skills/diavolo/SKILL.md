@@ -34,6 +34,8 @@ Then run `diavolo guide`: it is the full reference for the installed version.
     # uv outside 0..1 and reused texture area are notes, not faults (tiling and mirroring do both)
     diavolo shot original.glb exported.glb -o sheet.png     # then look at the PNG
     diavolo diff before.png after.png -o changes.png
+    diavolo render layout.json --models dir --retro --size 1200x896 -o shot.png   # a whole layout from one camera
+    # layout: objects (at + size or cells, optional model/yaw/h) and vehicles (at for parked, from/to/t for moving)
 
 ## Read before trusting a result
 
@@ -44,3 +46,6 @@ Then run `diavolo guide`: it is the full reference for the installed version.
   Export without merging if anything looks parts up by name.
 - Read `notes[]`: it lists what was not read as is (for example a KTX2 texture).
 - No PBR or shadows in renders, no animation, no sparse accessors.
+- `render` is for blocking out a composition fast (seconds per still): flat sun, no rain, glow halos,
+  reflections or fog colour beyond `--retro`'s dusk. Judge layout and silhouettes with it, then move to
+  the engine for mood. It paints its own flat ground under the scene.
