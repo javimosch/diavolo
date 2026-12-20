@@ -1,6 +1,6 @@
 # Changelog
 
-## unreleased
+## 0.19.2
 - render: a parked vehicle given only `"at"` renders, as the scene format documents (it failed with "a vehicle without from"). Found building a street slice for the neon-rain-spike.
 
 ## 0.19.1
