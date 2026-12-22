@@ -86,7 +86,7 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo lods lod0.glb lod1.glb ...               each level smaller, same size
     diavolo mcp                                     the commands as MCP tools over stdio
     diavolo shot model.glb [more.glb] -o sheet.png [--views 34,top,side,front,game] [--size px] [--fit]
-    diavolo render layout.json [-o out.png] [--models dir] [--size WxH] [--retro [--orbit n]]
+    diavolo render layout.json [-o out.png] [--models dir] [--size WxH] [--retro [--orbit n [--video turn.mp4|turn.gif]]]
     diavolo diff before.png after.png [-o changes.png]
     diavolo scene layout.json [--models dir]        (experimental)
     diavolo assemble layout.json --models dir -o scene.glb   the layout as one .glb: each model copied once, every placement a node on the shared mesh

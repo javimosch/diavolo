@@ -393,6 +393,26 @@ with tempfile.TemporaryDirectory() as d:
     expect("orbit writes one picture per step", p.returncode == 0 and all(os.path.exists(f) for f in frames) and not os.path.exists(os.path.join(d, "turn_0004.png")), p.stdout[:300])
     pd = run("diff", frames[0], frames[1])
     expect("orbit frames differ", pd.returncode == 2, pd.stdout)
+    # --video: the frames become one video when ffmpeg is there, a typed error when it is not
+    vid = os.path.join(d, "spin.mp4")
+    gif = os.path.join(d, "spin.gif")
+    have_ffmpeg = subprocess.run("command -v ffmpeg", shell=True, capture_output=True).returncode == 0
+    if have_ffmpeg:
+        t0 = time.time()
+        p = run("render", os.path.join(d, "r.json"), "--retro", "--orbit", "4", "--video", vid, "-o", os.path.join(d, "v.png"), "--size", "96x54", "--models", d)
+        rv = json.loads(p.stdout)
+        expect("orbit to mp4", p.returncode == 0 and os.path.getsize(vid) > 500 and rv["video"]["frames"] == 4 and not os.path.exists(os.path.join(d, "v_0001.png")), p.stdout[:300] + p.stderr[:200])
+        p = run("render", os.path.join(d, "r.json"), "--retro", "--orbit", "4", "--gif", gif, "--keep-frames", "-o", os.path.join(d, "g.png"), "--size", "96x54", "--models", d)
+        expect("orbit to gif, frames kept", p.returncode == 0 and open(gif, "rb").read(3) == b"GIF" and os.path.exists(os.path.join(d, "g_0004.png")), p.stdout[:300] + p.stderr[:200])
+        print("orbit 4 frames to mp4 and gif: %.2fs, mp4 %d bytes, gif %d bytes" % (time.time() - t0, os.path.getsize(vid), os.path.getsize(gif)))
+    # without ffmpeg on the PATH the error is typed and nothing is drawn
+    bare = os.path.join(d, "nobin")
+    os.makedirs(bare)
+    ln = subprocess.run([exe, "render", os.path.join(d, "r.json"), "--retro", "--orbit", "3", "--video", os.path.join(d, "no.mp4"), "-o", os.path.join(d, "n.png"), "--models", d],
+                        capture_output=True, text=True, timeout=20, env=dict(os.environ, PATH=bare))
+    en = json.loads(ln.stdout)["error"] if ln.stdout.startswith("{\"ok\":false") else {}
+    expect("video without ffmpeg is a typed error", ln.returncode == 80 and en.get("type") == "missing_dependency" and en.get("suggestions") and not os.path.exists(os.path.join(d, "n_0001.png")), ln.stdout[:300])
+    expect("video needs an orbit", run("render", os.path.join(d, "r.json"), "--retro", "--video", vid, "--models", d).returncode == 80, "video orbit")
     expect("--orbit needs --retro", run("render", os.path.join(d, "r.json"), "--orbit", "3", "--models", d).returncode == 1, "orbit")
     p = run("diff", one, one)
     expect("diff same", p.returncode == 0 and json.loads(p.stdout)["changed_pixels"] == 0, p.stdout)

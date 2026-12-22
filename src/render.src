@@ -429,10 +429,18 @@ func render_cli(a) {
     retro := false
     orbit := 0
     sized := false
+    video := ""
+    fps := 12
+    keep := false
     i := 3
     while i < len(a) {
         if a[i] == "--retro" {
             retro = true
+            i = i + 1
+            continue
+        }
+        if a[i] == "--keep-frames" {
+            keep = true
             i = i + 1
             continue
         }
@@ -472,6 +480,14 @@ func render_cli(a) {
             cam_arg = val
             known = true
         }
+        if opt == "--video" || opt == "--gif" {
+            video = val
+            known = true
+        }
+        if opt == "--fps" {
+            fps = parse_int(val)
+            known = true
+        }
         if !known { usage_fail("unknown option " + opt) }
         i = i + 2
     }
@@ -488,6 +504,12 @@ func render_cli(a) {
         if orbit < 0 || orbit > 360 { usage_fail("--orbit is a number of pictures, 1 to 360") }
     }
     if orbit > 0 && !retro { usage_fail("--orbit needs --retro") }
+    if video != "" {
+        if orbit < 2 { asm_err("invalid_arguments", 80, "--video and --gif need --retro --orbit N with N of 2 or more", "diavolo render layout.json --retro --orbit 36 --video turn.mp4") }
+        if !has_suffix(video, ".mp4") && !has_suffix(video, ".gif") { asm_err("invalid_arguments", 80, "--video writes .mp4 or .gif, not " + video, "name the file turn.mp4 or turn.gif") }
+        if fps < 1 || fps > 60 { asm_err("invalid_arguments", 80, "--fps is 1 to 60", "--fps 12") }
+        if system("command -v ffmpeg >/dev/null 2>&1") != 0 { asm_err("missing_dependency", 80, "ffmpeg is not on the PATH, and a video needs it", "install ffmpeg (apt install ffmpeg, brew install ffmpeg), or drop --video and use the numbered PNG frames") }
+    }
     if w < 16 || h < 16 || ss < 1 || ss > 4 || w*ss > 8000 || h*ss > 8000 || w*h*ss*ss > 30000000 { usage_fail("--size or --ss out of range") }
     text := read_file(path)
     if text == "" || !json_valid(text) { usage_fail("unreadable or invalid JSON: " + path) }
@@ -588,6 +610,30 @@ func render_cli(a) {
             fr = fr + 1
         }
     }
+    vtext := ""
+    if frames > 0 && video != "" {
+        base := replace(out, ".png", "")
+        pat := base + "_%04d.png"
+        vf := "scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        codec := "-c:v libx264 -pix_fmt yuv420p"
+        if has_suffix(video, ".gif") {
+            vf = "split[a][b];[a]palettegen[p];[b][p]paletteuse"
+            codec = "-loop 0"
+        }
+        cmd := "ffmpeg -y -loglevel error -framerate " + str(fps) + " -i " + shq(pat) + " -vf " + shq(vf) + " " + codec + " " + shq(video) + " 2>&1 </dev/null"
+        ecode, eout, eerr := exec(cmd)
+        if ecode != 0 || file_size(video) <= 0 {
+            asm_err("video_failed", 1, "ffmpeg could not make " + video + ": " + substr(trim(eout), 0, 300), "the PNG frames are kept at " + base + "_NNNN.png; check ffmpeg has libx264 (mp4)")
+        }
+        if !keep {
+            fr = 0
+            while fr < frames {
+                system("rm -f " + shq(base + "_" + pad4n(fr + 1) + ".png"))
+                fr = fr + 1
+            }
+        }
+        vtext = ",\"video\":{\"file\":" + json(video) + ",\"frames\":" + str(frames) + ",\"fps\":" + str(fps) + ",\"bytes\":" + str(file_size(video)) + ",\"frames_kept\":" + str(keep) + "}"
+    }
     // cost per model, the most expensive first
     order := make([]int, 0)
     i = 0
@@ -616,5 +662,5 @@ func render_cli(a) {
         }
         order = rest
     }
-    println("{\"out\":" + json(out) + ",\"width\":" + str(w) + ",\"height\":" + str(h) + ",\"tris_in_view\":" + str(total) + ",\"models\":[" + join(lines, ",") + "],\"missing\":" + json(lib.missing) + "}")
+    println("{\"out\":" + json(out) + ",\"width\":" + str(w) + ",\"height\":" + str(h) + ",\"tris_in_view\":" + str(total) + ",\"models\":[" + join(lines, ",") + "],\"missing\":" + json(lib.missing) + vtext + "}")
 }
