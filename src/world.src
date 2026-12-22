@@ -1,0 +1,130 @@
+// diavolo world DIR [--profile P]: a terroir world folder with a scene manifest (docs/SCENE.md in terroir). Checks, before a reader loads it:
+// scene.json is valid and says terroir-scene-0, every model it names (props, trees) is there and passes the budget of the profile,
+// every prop stands inside the map, and nothing is named twice with different files. Exit 0 clean, 2 issues, 1 unreadable.
+
+func wnote(list, kind, msg) (out) {
+    out = append(list, "{\"code\":" + json(kind) + ",\"message\":" + json(msg) + "}")
+}
+
+// json_get gives a string with its quotes
+func unq(t) (v) {
+    v = t
+    if len(v) >= 2 && substr(v, 0, 1) == "\"" && substr(v, len(v) - 1, len(v)) == "\"" { v = substr(v, 1, len(v) - 1) }
+}
+
+func world_cli(a) {
+    dir := a[2]
+    profile := "desktop"
+    i := 3
+    for i < len(a) {
+        if a[i] == "--profile" && i + 1 < len(a) {
+            profile = a[i + 1]
+            i = i + 2
+        } else {
+            println("{\"ok\":false,\"error\":{\"code\":80,\"type\":\"usage\",\"message\":" + json("unexpected argument " + a[i]) + ",\"recoverable\":true,\"suggestions\":[\"diavolo help-json\"]}}")
+            quit(80)
+        }
+    }
+    if !known_profile(profile) {
+        println("{\"ok\":false,\"error\":{\"code\":80,\"type\":\"usage\",\"message\":\"unknown profile (web, mobile, desktop, unreal)\",\"recoverable\":true,\"suggestions\":[\"diavolo help-json\"]}}")
+        quit(80)
+    }
+    wtext := read_file(dir + "/world.json")
+    if wtext == "" || !json_valid(wtext) {
+        println("{\"file\":" + json(dir) + ",\"error\":\"no readable world.json in this folder\"}")
+        quit(1)
+    }
+    sz, e1 := json_get(wtext, ".size_m")
+    size := 0.0
+    if len(e1) == 0 { size = parse_float(sz) }
+    issues := []string{}
+    notes := []string{}
+    stext := read_file(dir + "/scene.json")
+    models := []string{}
+    mroot := "props"
+    pfile := "props.json"
+    if stext == "" {
+        notes = wnote(notes, "no_scene", "no scene.json: readers use their defaults")
+    } else if !json_valid(stext) {
+        issues = wnote(issues, "scene_invalid", "scene.json is not valid JSON")
+        stext = ""
+    } else {
+        f, fe := json_get(stext, ".format")
+        if len(fe) > 0 || unq(f) != "terroir-scene-0" { issues = wnote(issues, "scene_format", "format is not terroir-scene-0") }
+        pm, pe := json_get(stext, ".props.models")
+        if len(pe) == 0 && len(pm) > 0 { mroot = unq(pm) }
+        pf, pfe := json_get(stext, ".props.file")
+        if len(pfe) == 0 && len(pf) > 0 { pfile = unq(pf) }
+        tcm, tce := json_get(stext, ".trees.models.conifer")
+        if len(tce) == 0 && len(tcm) > 0 { models = append(models, unq(tcm)) }
+        tbm, tbe := json_get(stext, ".trees.models.broadleaf")
+        if len(tbe) == 0 && len(tbm) > 0 { models = append(models, unq(tbm)) }
+        lod := 0
+        nm, ne := json_get(stext, ".lod.near_m")
+        md, me := json_get(stext, ".lod.mid_m")
+        fr, fe2 := json_get(stext, ".lod.far_m")
+        if len(ne) == 0 && len(me) == 0 && len(fe2) == 0 && len(nm) > 0 && len(md) > 0 && len(fr) > 0 {
+            if !(parse_float(nm) <= parse_float(md) && parse_float(md) <= parse_float(fr)) { issues = wnote(issues, "lod_order", "lod distances must satisfy near_m <= mid_m <= far_m") }
+        }
+        lod = lod + 1
+    }
+    // props
+    ptext := read_file(dir + "/" + pfile)
+    nprops := 0
+    if ptext != "" && json_valid(ptext) {
+        pm2, pe2 := json_get(ptext, ".models")
+        if len(pe2) == 0 && len(pm2) > 0 && stext == "" { mroot = unq(pm2) }
+        k := 0
+        for true {
+            nm2q, ne2 := json_get(ptext, ".places[" + str(k) + "].name")
+            nm2 := unq(nm2q)
+            if len(ne2) > 0 || len(nm2) == 0 { break }
+            xs, xe := json_get(ptext, ".places[" + str(k) + "].x")
+            ys, ye := json_get(ptext, ".places[" + str(k) + "].y")
+            file := mroot + "/" + nm2 + ".glb"
+            seen := false
+            for _, m := range models { if m == file { seen = true } }
+            if !seen { models = append(models, file) }
+            nprops = nprops + 1
+            if len(xe) == 0 && len(ye) == 0 && size > 0.0 {
+                x := parse_float(xs)
+                y := parse_float(ys)
+                if x < 0.0 || y < 0.0 || x > size || y > size { issues = wnote(issues, "prop_off_map", nm2 + " at " + xs + ", " + ys + " is outside the " + str(int(size)) + " m map") }
+            }
+            k = k + 1
+        }
+    } else if ptext != "" {
+        issues = wnote(issues, "props_invalid", pfile + " is not valid JSON")
+    }
+    // every model: present, readable, within the profile's budget
+    results := []string{}
+    unreadable := 0
+    for _, m := range models {
+        path := dir + "/" + m
+        t := read_file_bytes(path)
+        if len(t) == 0 {
+            issues = wnote(issues, "model_missing", m + " is named by the scene but is not in the folder")
+            continue
+        }
+        want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false, profile: profile, max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
+        rep, code := check(path, want)
+        if code == 1 { unreadable = unreadable + 1 }
+        if code == 1 { issues = wnote(issues, "model_unreadable", m + " cannot be read as glTF") }
+        if code == 2 {
+            q := 0
+            for true {
+                ic, ie := json_get(rep, ".issues[" + str(q) + "].code")
+                if len(ie) > 0 || len(ic) == 0 { break }
+                idt, de := json_get(rep, ".issues[" + str(q) + "].detail")
+                if len(de) > 0 { idt = "\"\"" }
+                issues = wnote(issues, "model_" + unq(ic), m + ": " + unq(idt))
+                q = q + 1
+            }
+        }
+    }
+    code := 0
+    if len(issues) > 0 { code = 2 }
+    if unreadable > 0 && code == 0 { code = 1 }
+    println("{\"world\":" + json(dir) + ",\"profile\":" + json(profile) + ",\"scene\":" + str(stext != "") + ",\"props\":" + str(nprops) + ",\"models\":" + str(len(models)) + ",\"problems\":" + str(len(issues)) + ",\"issues\":[" + join(issues, ",") + "],\"notes\":[" + join(notes, ",") + "]}")
+    quit(code)
+}

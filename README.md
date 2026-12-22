@@ -89,6 +89,7 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo render layout.json [-o out.png] [--models dir] [--size WxH] [--retro [--orbit n]]
     diavolo diff before.png after.png [-o changes.png]
     diavolo scene layout.json [--models dir]        (experimental)
+    diavolo world WORLD_DIR [--profile P]           a terroir world with a scene manifest: models present and within budget, props on the map
     diavolo guide                                   everything an agent needs to call it
 
 Exit 0 clean, 2 problems found, 1 input unreadable.

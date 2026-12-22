@@ -1,5 +1,5 @@
 func version() (v) {
-    v = "0.19.2"
+    v = "0.20.0"
 }
 
 func main() {
@@ -30,6 +30,10 @@ func main() {
     }
     if len(a) >= 2 && a[1] == "telemetry" {
         telemetry_cli(a)
+        return
+    }
+    if len(a) >= 3 && a[1] == "world" {
+        world_cli(a)
         return
     }
     if len(a) >= 3 && a[1] == "scene" {

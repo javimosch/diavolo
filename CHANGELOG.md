@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.20.0
+- `diavolo world WORLD_DIR [--profile P]`: checks a terroir world folder with a scene manifest (terroir docs/SCENE.md): `scene.json` is valid `terroir-scene-0`, the lod distances are in order, every model it names (props, trees) is present and passes the profile budget (each model fault is reported under its own code), and every prop stands inside the map. Exit 0 clean, 2 issues, 1 unreadable. (terroir-jxk; river and road clashes are still `diavolo scene`.)
+
 ## 0.19.2
 - render: a parked vehicle given only `"at"` renders, as the scene format documents (it failed with "a vehicle without from"). Found building a street slice for the neon-rain-spike.
 
