@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.21.0
 - `diavolo assemble LAYOUT.json --models DIR -o scene.glb`: the layout `scene` and `render` read becomes one .glb. Each distinct model is copied once (meshes, materials, textures, accessors, views, one buffer; identical pictures stored once) and each placement is a node on the shared mesh, placed as `render` draws it (x east, y south is glTF z, yaw, h). A missing model is a typed error (exit 1), skinned or compressed models exit 2, bad options exit 80. (diavolo-oyj)
 - `diavolo check --apart` skips `detached_parts`, for a scene of separate things.
 
