@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+- `diavolo assemble LAYOUT.json --models DIR -o scene.glb`: the layout `scene` and `render` read becomes one .glb. Each distinct model is copied once (meshes, materials, textures, accessors, views, one buffer; identical pictures stored once) and each placement is a node on the shared mesh, placed as `render` draws it (x east, y south is glTF z, yaw, h). A missing model is a typed error (exit 1), skinned or compressed models exit 2, bad options exit 80. (diavolo-oyj)
+- `diavolo check --apart` skips `detached_parts`, for a scene of separate things.
+
 ## 0.20.0
 - `diavolo world WORLD_DIR [--profile P]`: checks a terroir world folder with a scene manifest (terroir docs/SCENE.md): `scene.json` is valid `terroir-scene-0`, the lod distances are in order, every model it names (props, trees) is present and passes the profile budget (each model fault is reported under its own code), and every prop stands inside the map. Exit 0 clean, 2 issues, 1 unreadable. (terroir-jxk; river and road clashes are still `diavolo scene`.)
 

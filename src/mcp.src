@@ -33,7 +33,7 @@ func tool_verb(name) (v) {
 func tool_args(name) (specs) {
     specs = make([]string, 0)
     if name == "diavolo_check" {
-        specs = []string{"p:path:", "p:paths:", "s:height:--height", "s:footprint:--footprint", "s:parts:--parts", "s:tris:--tris", "s:against:--against", "s:profile:--profile", "s:jobs:--jobs", "s:max_tris:--max-tris", "s:max_texture:--max-texture", "s:max_texture_mb:--max-texture-mb", "s:max_materials:--max-materials", "s:max_draw_calls:--max-draw-calls", "b:no_ground:--no-ground", "b:no_texture:--no-texture", "b:closed:--closed", "b:pow2:--pow2"}
+        specs = []string{"p:path:", "p:paths:", "s:height:--height", "s:footprint:--footprint", "s:parts:--parts", "s:tris:--tris", "s:against:--against", "s:profile:--profile", "s:jobs:--jobs", "s:max_tris:--max-tris", "s:max_texture:--max-texture", "s:max_texture_mb:--max-texture-mb", "s:max_materials:--max-materials", "s:max_draw_calls:--max-draw-calls", "b:no_ground:--no-ground", "b:no_texture:--no-texture", "b:closed:--closed", "b:pow2:--pow2", "b:apart:--apart"}
     }
     if name == "diavolo_inspect" { specs = []string{"p:path:"} }
     if name == "diavolo_silhouette" { specs = []string{"p:path:", "s:against:--against", "s:min_iou:--min-iou", "s:size:--size", "s:output:-o"} }

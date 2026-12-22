@@ -72,7 +72,7 @@ folder, and [llms.txt](https://javimosch.github.io/diavolo/llms.txt).
 Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
 [glTF-Sample-Assets](https://github.com/KhronosGroup/glTF-Sample-Assets) (CC0).
 
-    diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n] [--profile web|mobile|desktop|unreal]
+    diavolo check model.glb [--height m] [--footprint WxD] [--parts a,b] [--tris n] [--profile web|mobile|desktop|unreal] [--apart]
     diavolo check props/ [--jobs n]                 many files: one summary and the files with problems
     diavolo check new.glb --against original.glb
     diavolo inspect model.glb                       what is in the file (materials, images, skins, animations, ...)
@@ -89,6 +89,7 @@ Sample models: Avocado, Lantern, Box Vertex Colors and Water Bottle from
     diavolo render layout.json [-o out.png] [--models dir] [--size WxH] [--retro [--orbit n]]
     diavolo diff before.png after.png [-o changes.png]
     diavolo scene layout.json [--models dir]        (experimental)
+    diavolo assemble layout.json --models dir -o scene.glb   the layout as one .glb: each model copied once, every placement a node on the shared mesh
     diavolo world WORLD_DIR [--profile P]           a terroir world with a scene manifest: models present and within budget, props on the map
     diavolo guide                                   everything an agent needs to call it
 

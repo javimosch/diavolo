@@ -212,6 +212,77 @@ with tempfile.TemporaryDirectory() as d:
     expect("a flat bar overlaps the cube", "object_overlap" in overlaps([bar, other]), str(overlaps([bar, other])))
     expect("the same bar turned 90 degrees does not", "object_overlap" not in overlaps([dict(bar, yaw=90), other]), str(overlaps([dict(bar, yaw=90), other])))
     expect("turned objects still collide with what they cross", "object_overlap" in overlaps([dict(bar, yaw=90), {"id": "d", "at": [13, 8], "size": [4, 4]}]), "cross")
+    # assemble: a layout becomes one glb, each model once, each placement a node on the shared mesh
+    def glb_json(path):
+        b = open(path, "rb").read()
+        n = struct.unpack("<I", b[12:16])[0]
+        return json.loads(b[20:20 + n])
+    asm_dir = os.path.join(d, "asm")
+    os.makedirs(asm_dir)
+    subprocess.run([sys.executable, os.path.join(here, "make_models.py"), asm_dir], check=True)
+    mesh_nodes = {}
+    for m in ("good.glb", "split.glb", "separate.gltf"):
+        g = glb_json(os.path.join(asm_dir, m)) if m.endswith(".glb") else json.load(open(os.path.join(asm_dir, m)))
+        mesh_nodes[m] = (len(g["meshes"]), sum(1 for n in g["nodes"] if "mesh" in n))
+    lay = os.path.join(d, "asm.json")
+    objs = [{"id": "a", "at": [2, 2], "size": [6, 5], "model": "good.glb"},
+            {"id": "b", "at": [12, 2], "size": [6, 5], "model": "good.glb", "yaw": 90},
+            {"id": "c", "at": [22, 2], "size": [6, 5], "model": "split.glb", "yaw": 30, "h": 1},
+            {"id": "e", "at": [2, 12], "size": [6, 5], "model": "separate.gltf"},
+            {"id": "blk", "at": [30, 30], "size": [2, 2]}]
+    json.dump({"size": [40, 40], "objects": objs, "vehicles": [{"id": "v", "at": [10, 30], "yaw": 45, "model": "good.glb"}]}, open(lay, "w"))
+    outg = os.path.join(d, "asm.glb")
+    p = run("assemble", lay, "--models", asm_dir, "-o", outg)
+    r = json.loads(p.stdout)
+    want_meshes = sum(mesh_nodes[m][0] for m in mesh_nodes)
+    want_nodes = 3 * mesh_nodes["good.glb"][1] + mesh_nodes["split.glb"][1] + mesh_nodes["separate.gltf"][1]
+    g = glb_json(outg)
+    expect("assemble runs", p.returncode == 0 and r["ok"] and r["placements"] == 5 and r["skipped_no_model"] == 1, p.stdout)
+    expect("assemble: one mesh set per distinct model", len(g["meshes"]) == want_meshes and r["models"] == 3, "%d vs %d" % (len(g["meshes"]), want_meshes))
+    expect("assemble: one node per placement and mesh node", len(g["nodes"]) == want_nodes, "%d vs %d" % (len(g["nodes"]), want_nodes))
+    expect("assemble: the same picture is stored once", len(g["images"]) == 1 and r["images_deduped"] >= 1, str(len(g.get("images", []))))
+    pc = run("check", outg, "--apart")
+    expect("assemble: output passes check", pc.returncode == 0 and json.loads(pc.stdout)["issues"] == [], pc.stdout[:400])
+    ins = {n["name"]: n for n in g["nodes"]}
+    expect("assemble: translation x east, z south, at the centre", ins["a"]["translation"] == [5.0, 0.0, 4.5] and ins["c"]["translation"][1] == 1.0, str(ins["a"]))
+    expect("assemble: yaw 90 is a turn about up", abs(ins["b"]["rotation"][1] - 0.707107) < 1e-5 and abs(ins["b"]["rotation"][3] - 0.707107) < 1e-5, str(ins["b"]))
+    ps = run("shot", outg, "-o", os.path.join(d, "asm_s.png"), "--size", "96")
+    expect("assemble: shot of the output", ps.returncode == 0 and open(os.path.join(d, "asm_s.png"), "rb").read(4) == b"\x89PNG", ps.stdout[:200])
+    lay2 = os.path.join(d, "asm_r.json")
+    json.dump({"size": [40, 40], "camera": {"at": [20, 45, 25], "look": [20, 20, 0], "fov": 40}, "objects": [{"id": "all", "at": [0, 0], "size": [1, 1], "model": "asm.glb"}]}, open(lay2, "w"))
+    pr = run("render", lay2, "-o", os.path.join(d, "asm_r.png"), "--size", "160x90", "--models", d)
+    rj = json.loads(pr.stdout)
+    expect("assemble: render of a layout that places the output", pr.returncode == 0 and rj["tris_in_view"] > 0 and not rj["missing"], pr.stdout[:300])
+    # errors are typed
+    miss = os.path.join(d, "asm_miss.json")
+    json.dump({"size": [10, 10], "objects": [{"id": "x", "at": [1, 1], "size": [2, 2], "model": "absent.glb"}]}, open(miss, "w"))
+    p = run("assemble", miss, "--models", asm_dir, "-o", os.path.join(d, "never.glb"))
+    e = json.loads(p.stdout)["error"]
+    expect("assemble: missing model is a typed error, exit 1", p.returncode == 1 and e["type"] == "model_unreadable" and not os.path.exists(os.path.join(d, "never.glb")), p.stdout)
+    p = run("assemble", lay, "--models", asm_dir)
+    expect("assemble: no -o is a usage error, exit 80", p.returncode == 80 and json.loads(p.stdout)["error"]["type"] == "invalid_arguments", p.stdout)
+    p = run("assemble", os.path.join(d, "nofile.json"), "-o", os.path.join(d, "never.glb"))
+    expect("assemble: unreadable layout exit 1", p.returncode == 1 and json.loads(p.stdout)["error"]["type"] == "input_unreadable", p.stdout)
+    json.dump({"size": [10, 10], "objects": [{"id": "x", "at": [1, 1], "size": [2, 2]}]}, open(miss, "w"))
+    p = run("assemble", miss, "--models", asm_dir, "-o", os.path.join(d, "never.glb"))
+    expect("assemble: nothing to place exit 2", p.returncode == 2 and json.loads(p.stdout)["error"]["type"] == "no_placements", p.stdout)
+    # stress: a few hundred placements of two models stay fast and valid
+    big = os.path.join(d, "asm_big.json")
+    many = [{"id": "p%d" % k, "at": [(k % 30) * 8, (k // 30) * 8], "size": [6, 5], "model": ("good.glb", "split.glb")[k % 2], "yaw": (k * 37) % 360} for k in range(300)]
+    json.dump({"size": [300, 100], "objects": many}, open(big, "w"))
+    t0 = time.time()
+    p = run("assemble", big, "--models", asm_dir, "-o", os.path.join(d, "big.glb"))
+    t_asm = time.time() - t0
+    rb = json.loads(p.stdout)
+    gb = glb_json(os.path.join(d, "big.glb"))
+    expect("assemble stress: 300 placements, meshes shared", p.returncode == 0 and rb["placements"] == 300 and len(gb["meshes"]) == mesh_nodes["good.glb"][0] + mesh_nodes["split.glb"][0] and len(gb["nodes"]) == 150 * mesh_nodes["good.glb"][1] + 150 * mesh_nodes["split.glb"][1], p.stdout[:300])
+    t0 = time.time()
+    pc = run("check", os.path.join(d, "big.glb"), "--apart")
+    pi = run("inspect", os.path.join(d, "big.glb"))
+    t_chk = time.time() - t0
+    expect("assemble stress: check and inspect", pc.returncode == 0 and pi.returncode == 0 and json.loads(pi.stdout)["counts"]["nodes"] == len(gb["nodes"]), pc.stdout[:300])
+    expect("assemble stress is fast", t_asm < 5 and t_chk < 10, "%.2fs %.2fs" % (t_asm, t_chk))
+    print("assemble 300 placements: %.2fs, check+inspect %.2fs, %d bytes" % (t_asm, t_chk, os.path.getsize(os.path.join(d, "big.glb"))))
     # shrink: pictures cut to a size
     bt, sm = os.path.join(d, "big_tex.glb"), os.path.join(d, "small_tex.glb")
     p = run("shrink", bt, "-o", sm, "--max-texture", "16")

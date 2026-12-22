@@ -17,6 +17,7 @@ type Want struct {
     against string
     no_ground bool
     no_texture bool
+    apart bool
     closed bool
     profile string
     max_tris int
@@ -340,7 +341,7 @@ func check(path, want) (report, code) {
     if alone && !want.no_ground && lo[1] > 0.05 { issues = issue(issues, "floating", "lowest point is " + num(lo[1]) + " m above the ground") }
     if alone && !want.no_ground && lo[1] < -0.05 { issues = issue(issues, "below_ground", "lowest point is " + num(lo[1]) + " m") }
     loose := detached(parts)
-    if alone && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
+    if alone && !want.apart && len(loose) > 0 { issues = issue(issues, "detached_parts", join(loose, ",")) }
     notes := s.notes
     if alone {
         mfound, mnotes := mesh_check(s, want.closed)
@@ -534,7 +535,7 @@ func check_batch(paths, want, jobs) (report, code) {
 }
 
 func check_cli(a) {
-    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false, profile: "", max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
+    want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, apart: false, closed: false, profile: "", max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
     i := 3
     paths := make([]string, 0)
     jobs := 4
@@ -558,6 +559,11 @@ func check_cli(a) {
         }
         if a[i] == "--closed" {
             want.closed = true
+            i = i + 1
+            continue
+        }
+        if a[i] == "--apart" {
+            want.apart = true
             i = i + 1
             continue
         }

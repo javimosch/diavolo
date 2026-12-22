@@ -106,7 +106,7 @@ func world_cli(a) {
             issues = wnote(issues, "model_missing", m + " is named by the scene but is not in the folder")
             continue
         }
-        want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, closed: false, profile: profile, max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
+        want := Want{height: 0.0, width: 0.0, depth: 0.0, parts: make([]string, 0), tris: 0, against: "", no_ground: false, no_texture: false, apart: false, closed: false, profile: profile, max_tris: 0, max_texture: 0, max_mb: 0, max_materials: 0, max_prims: 0, pow2: false}
         rep, code := check(path, want)
         if code == 1 { unreadable = unreadable + 1 }
         if code == 1 { issues = wnote(issues, "model_unreadable", m + " cannot be read as glTF") }
