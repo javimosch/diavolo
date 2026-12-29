@@ -689,9 +689,19 @@ with tempfile.TemporaryDirectory() as d:
     p = run("shot", moving, "--clip", "slide", "--at", "0,2", "--views", "top", "--size", "128", "--no-labels", "-o", sheet)
     r = json.loads(p.stdout)
     expect("shot draws a clip at the times asked", p.returncode == 0 and r["clip"] == "slide" and r["times"] == [0, 2] and len(r["rows"]) == 2, p.stdout[:400])
-    from PIL import Image, ImageChops
-    im = Image.open(sheet).convert("RGB")
-    expect("and the pose moves between them", ImageChops.difference(im.crop((0, 0, 128, 128)), im.crop((0, 132, 128, 260))).getbbox() is not None, "same picture")
+    def bands():  # the two rows of the sheet, as raw scanlines (diavolo writes PNG filter 0)
+        b = open(sheet, "rb").read()
+        data, at = b"", 8
+        while at < len(b):
+            n = struct.unpack(">I", b[at:at+4])[0]
+            if b[at+4:at+8] == b"IDAT":
+                data += b[at+8:at+8+n]
+            at += 12 + n
+        line = struct.unpack(">I", b[16:20])[0] * 3 + 1
+        raw = zlib.decompress(data)
+        return raw[0:128 * line], raw[132 * line:260 * line]
+    first, second = bands()
+    expect("and the pose moves between them", len(second) == len(first) and first != second, "same picture")
     r = json.loads(run("shot", moving, "--clip", "0", "--frames", "4", "--views", "top", "--size", "64", "-o", sheet).stdout)
     expect("frames are spread over the clip, by index too", r["times"] == [0, 0.5, 1, 1.5], r)
     for args, needle in ((["--clip", "nope"], "no clip 'nope' (clips: slide)"), (["--at", "1"], "need --clip"), (["--clip", "slide", "--at", "1", "--frames", "2"], "not both")):
