@@ -38,7 +38,7 @@ func tool_args(name) (specs) {
     if name == "diavolo_inspect" { specs = []string{"p:path:"} }
     if name == "diavolo_silhouette" { specs = []string{"p:path:", "s:against:--against", "s:min_iou:--min-iou", "s:size:--size", "s:output:-o"} }
     if name == "diavolo_fix" { specs = []string{"p:path:", "s:output:-o", "s:origin:--origin", "s:height:--height", "s:scale:--scale"} }
-    if name == "diavolo_shot" { specs = []string{"p:path:", "p:paths:", "s:output:-o", "s:views:--views", "s:size:--size", "s:px:--px", "b:fit:--fit", "b:flat:--flat", "b:no_labels:--no-labels"} }
+    if name == "diavolo_shot" { specs = []string{"p:path:", "p:paths:", "s:output:-o", "s:views:--views", "s:size:--size", "s:px:--px", "b:fit:--fit", "b:flat:--flat", "b:no_labels:--no-labels", "s:clip:--clip", "s:at:--at", "s:frames:--frames"} }
     if name == "diavolo_diff" { specs = []string{"p:before:", "p:after:", "s:output:-o"} }
 }
 

@@ -13,6 +13,11 @@ type Gl struct {
     // per bufferView, the meshopt stream unpacked: index into bufs, -1 as stored, -2 unreadable
     unpacked []int
     filtered []int
+    skins []string
+    // set when a clip is asked for: every node as posed
+    pose []Node
+    // world matrices, filled when something is skinned by its joints
+    world []float
 }
 type Part struct {
     name string
@@ -47,6 +52,9 @@ type Soup struct {
     notes []string
     err string
     quantized bool
+    // joint matrices of the mesh being walked, empty when it is taken as stored
+    skinm []float
+    clip_length float
     // "WxH" of every image, decoded or not
     sizes []string
     // per image, in file order, "WxH" or "" when the header cannot be read (filled whether or not images are drawn)
@@ -184,6 +192,7 @@ func accessor(g, i) (a) {
     if t == "\"VEC2\"" { a.width = 2 }
     if t == "\"VEC3\"" { a.width = 3 }
     if t == "\"VEC4\"" { a.width = 4 }
+    if t == "\"MAT4\"" { a.width = 16 }
     if a.kind == 5120 || a.kind == 5121 { a.size = 1 }
     if a.kind == 5122 || a.kind == 5123 { a.size = 2 }
     a.norm = field(o, ".normalized") == "true"
@@ -534,6 +543,18 @@ func add_primitive(s, g, pr, m, p) (out, part) {
         vc = rc
         idx = ri
     }
+    if len(out.skinm) > 0 {
+        if field(pr, ".extensions.KHR_draco_mesh_compression") != "" {
+            out.err = "a Draco-compressed skinned mesh cannot be posed"
+            return out, part
+        }
+        sp, serr := skin_positions(g, pr, p3, out.skinm)
+        if serr != "" {
+            out.err = serr
+            return out, part
+        }
+        p3 = sp
+    }
     nv := len(p3) / 3
     rgb, tx, al, em, glow, merr := material_of(out, g, geti(pr, ".material", -1))
     if merr != "" {
@@ -631,6 +652,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
     seen[i] = 1
     o := g.nodes[i]
     n := parse(o, Node{})
+    if len(g.pose) == len(g.nodes) { n = g.pose[i] }
     called := n.name
     if called == "" { called = under }
     m := mat_mul(parent, node_matrix(n))
@@ -641,13 +663,22 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
             return out
         }
         at := m
+        out.skinm = make([]float, 0)
         if field(o, ".skin") != "" {
-            if out.quantized {
-                out.err = "quantized skinned meshes are not supported"
-                return out
-            }
             at = node_matrix(Node{})
-            out.notes = append(out.notes, "skinned mesh '" + called + "' is measured and drawn in its bind pose")
+            if out.quantized || len(g.pose) > 0 {
+                jm, jerr := joint_matrices(g, geti(o, ".skin", -1))
+                if jerr != "" {
+                    out.err = jerr
+                    return out
+                }
+                out.skinm = jm
+                how := "the pose of its nodes (quantized)"
+                if len(g.pose) > 0 { how = "the clip's pose" }
+                out.notes = append(out.notes, "skinned mesh '" + called + "' is measured and drawn in " + how)
+            } else {
+                out.notes = append(out.notes, "skinned mesh '" + called + "' is measured and drawn in its bind pose")
+            }
         }
         part := Part{name: called, tris: 0, tex: -1, textured: 0, with_uv: 0, lo: make([]float, 0), hi: make([]float, 0)}
         prims := elements(field(g.meshes[mi], ".primitives"))
@@ -669,7 +700,7 @@ func walk(s, g, i, parent, depth, seen, under) (out) {
 }
 
 func new_soup() (s) {
-    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), emit: make([]int, 0), glow: make([]float, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, sizes: make([]string, 0), dims: make([]string, 0), materials: 0, prims: 0, rig_issues: make([]string, 0), rig_notes: make([]string, 0), tex_issues: make([]string, 0), tex_notes: make([]string, 0)}
+    s = Soup{pos: make([]float, 0), uv: make([]float, 0), col: make([]float, 0), tex: make([]int, 0), wears: make([]int, 0), emit: make([]int, 0), glow: make([]float, 0), alpha: make([]float, 0), images: make([]Img, 0), parts: make([]Part, 0), names: make([]string, 0), image_count: 0, lo: make([]float, 0), hi: make([]float, 0), notes: make([]string, 0), err: "", quantized: false, skinm: make([]float, 0), clip_length: 0.0, sizes: make([]string, 0), dims: make([]string, 0), materials: 0, prims: 0, rig_issues: make([]string, 0), rig_notes: make([]string, 0), tex_issues: make([]string, 0), tex_notes: make([]string, 0)}
 }
 
 func bad(msg) (s) {
@@ -743,6 +774,11 @@ func load_soup(path, draw) (s) {
 
 // cap above 0: pictures are kept at most that many pixels across
 func load_soup_capped(path, draw, cap) (s) {
+    s = load_soup_posed(path, draw, cap, "", 0.0)
+}
+
+// clip "" is the file as stored; else its nodes are posed by that clip at time t
+func load_soup_posed(path, draw, cap, clip, t) (s) {
     b := read_file_bytes(path)
     if len(b) == 0 { return bad("cannot read the file") }
     if len(b) > 536870912 { return bad("file larger than 512 MB") }
@@ -763,7 +799,7 @@ func load_soup_capped(path, draw, cap) (s) {
     js = trim(js)
     if !has_prefix(js, "{") || !json_valid(js) || field(js, ".asset") == "" { return bad("not a glTF 2.0 or glb file") }
     required := field(js, ".extensionsRequired")
-    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), unpacked: make([]int, 0), filtered: make([]int, 0)}
+    g := Gl{path: path, nodes: elements(field(js, ".nodes")), meshes: elements(field(js, ".meshes")), accessors: elements(field(js, ".accessors")), views: elements(field(js, ".bufferViews")), materials: elements(field(js, ".materials")), textures: elements(field(js, ".textures")), bufs: make([]bytes, 0), slots: make([]int, 0), unpacked: make([]int, 0), filtered: make([]int, 0), skins: elements(field(js, ".skins")), pose: make([]Node, 0), world: make([]float, 0)}
     if len(g.nodes) > 100000 { return bad("more than 100000 nodes") }
     out := new_soup()
     out.quantized = contains(required, "KHR_mesh_quantization")
@@ -830,6 +866,13 @@ func load_soup_capped(path, draw, cap) (s) {
         out.names = append(out.names, name_of(g.nodes[i]))
         i = i + 1
     }
+    if clip != "" {
+        posed, length, perr := pose_nodes(g, js, clip, t)
+        if perr != "" { return bad(perr) }
+        g.pose = posed
+        out.clip_length = length
+    }
+    if clip != "" || (out.quantized && len(g.skins) > 0) { g.world = world_matrices(g) }
     scenes := elements(field(js, ".scenes"))
     si := geti(js, ".scene", 0)
     if si < 0 || si >= len(scenes) { return bad("no scene to show") }

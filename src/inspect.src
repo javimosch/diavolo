@@ -167,11 +167,12 @@ func inspect_cli(a) {
     animj, am := capped(aj, 200)
     format := "gltf"
     if has_suffix(path, ".glb") { format = "glb" }
-    tris := len(s.pos) / 9
+    tris := str(len(s.pos) / 9)
+    if s.err != "" { tris = "null" }
     size := "null"
     if s.err == "" && len(s.lo) == 3 { size = "[" + num(s.hi[0] - s.lo[0]) + "," + num(s.hi[1] - s.lo[1]) + "," + num(s.hi[2] - s.lo[2]) + "]" }
     counts := "{\"scenes\":" + str(len(elements(field(js, ".scenes")))) + ",\"nodes\":" + str(len(elements(field(js, ".nodes")))) + ",\"meshes\":" + str(len(meshes)) + ",\"primitives\":" + str(prims) + ",\"meshes_with_morph_targets\":" + str(morphs) + ",\"materials\":" + str(len(mats)) + ",\"textures\":" + str(len(elements(field(js, ".textures")))) + ",\"images\":" + str(len(images)) + ",\"skins\":" + str(len(skins)) + ",\"animations\":" + str(len(anims)) + ",\"cameras\":" + str(len(elements(field(js, ".cameras")))) + "}"
-    report := "{\"file\":" + json(path) + ",\"format\":" + json(format) + ",\"generator\":" + opt_num(js, ".asset.generator", "null") + ",\"extensions_used\":" + opt_num(js, ".extensionsUsed", "[]") + ",\"extensions_required\":" + opt_num(js, ".extensionsRequired", "[]") + ",\"counts\":" + counts + ",\"tris\":" + str(tris) + ",\"size\":" + size + ",\"meshes\":[" + join(meshj, ",") + "],\"materials\":[" + join(matj, ",") + "],\"images\":[" + join(imgj, ",") + "],\"skins\":[" + join(sj, ",") + "],\"animations\":[" + join(animj, ",") + "],\"truncated\":{\"meshes\":" + str(mm) + ",\"materials\":" + str(tm) + ",\"images\":" + str(im) + ",\"animations\":" + str(am) + "}"
+    report := "{\"file\":" + json(path) + ",\"format\":" + json(format) + ",\"generator\":" + opt_num(js, ".asset.generator", "null") + ",\"extensions_used\":" + opt_num(js, ".extensionsUsed", "[]") + ",\"extensions_required\":" + opt_num(js, ".extensionsRequired", "[]") + ",\"counts\":" + counts + ",\"tris\":" + tris + ",\"size\":" + size + ",\"meshes\":[" + join(meshj, ",") + "],\"materials\":[" + join(matj, ",") + "],\"images\":[" + join(imgj, ",") + "],\"skins\":[" + join(sj, ",") + "],\"animations\":[" + join(animj, ",") + "],\"truncated\":{\"meshes\":" + str(mm) + ",\"materials\":" + str(tm) + ",\"images\":" + str(im) + ",\"animations\":" + str(am) + "}"
     if s.err != "" { report = report + ",\"geometry_error\":" + json(s.err) }
     println(report + "}")
     quit(0)

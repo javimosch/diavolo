@@ -168,6 +168,9 @@ the pictures differ.
 `shot` also takes `--flat` (base colour, no light), `--px n` (each cell as if
 drawn n pixels wide) and `--no-labels`.
 
+`shot --clip NAME` poses the model by one of its animation clips (name or index) and draws one row per time:
+4 frames spread over the clip, or `--frames n`, or the seconds given by `--at 0,0.5,1`.
+
 ## What it reads
 
 glTF 2.0 `.glb` and `.gltf` (external or embedded buffers), triangle lists,
@@ -178,8 +181,8 @@ through libdraco, libpng, libjpeg-turbo and libwebp.
 
 glTF alpha (`BLEND`, `MASK`) is drawn by `render` and `shot`.
 
-Not supported: PBR, shadows, animation (skinned meshes are shown in bind pose),
-sparse accessors, quantized skinned meshes, CMYK JPEG and KTX2 textures
+Skinned meshes are shown in bind pose (quantized ones in the pose of their nodes) unless `shot --clip` poses them.
+Not supported: PBR, shadows, morph targets, sparse accessors, posing a Draco-compressed skinned mesh, CMYK JPEG and KTX2 textures
 (the mesh is drawn untextured, with a note). What cannot be read correctly is
 refused or listed in `notes`.
 

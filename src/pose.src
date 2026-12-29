@@ -1,0 +1,289 @@
+// Posing: a clip sampled at one time into node transforms, and the joint matrices a skinned mesh is moved by.
+// Used when a clip is asked for, and for quantized skinned meshes, whose positions only mean something through their skin.
+
+// every node's world matrix, row-major, 16 numbers a node
+func world_matrices(g) (world) {
+    nn := len(g.nodes)
+    world = make([]float, nn * 16)
+    parent := make([]int, nn)
+    i := 0
+    while i < nn {
+        parent[i] = -1
+        i = i + 1
+    }
+    i = 0
+    while i < nn {
+        kids := ints(g.nodes[i], ".children")
+        k := 0
+        while k < len(kids) {
+            if kids[k] >= 0 && kids[k] < nn { parent[kids[k]] = i }
+            k = k + 1
+        }
+        i = i + 1
+    }
+    local := make([][]float, nn)
+    i = 0
+    while i < nn {
+        if len(g.pose) == nn { local[i] = node_matrix(g.pose[i]) } else { local[i] = node_matrix(parse(g.nodes[i], Node{})) }
+        i = i + 1
+    }
+    i = 0
+    while i < nn {
+        m := local[i]
+        p := parent[i]
+        steps := 0
+        while p >= 0 && steps < 200 {
+            m = mat_mul(local[p], m)
+            p = parent[p]
+            steps = steps + 1
+        }
+        k := 0
+        while k < 16 {
+            world[i*16+k] = m[k]
+            k = k + 1
+        }
+        i = i + 1
+    }
+}
+
+// per joint of a skin, world matrix times inverse bind matrix
+func joint_matrices(g, skin) (jm, err) {
+    jm = make([]float, 0)
+    err = ""
+    if skin < 0 || skin >= len(g.skins) {
+        err = "skin " + str(skin) + " does not exist"
+        return
+    }
+    joints := ints(g.skins[skin], ".joints")
+    if len(joints) == 0 || len(joints) > 4096 {
+        err = "skin " + str(skin) + " has no usable joints"
+        return
+    }
+    ibm := make([]float, 0)
+    ai := geti(g.skins[skin], ".inverseBindMatrices", -1)
+    if ai >= 0 {
+        a := accessor(g, ai)
+        if a.err != "" || a.width != 16 || a.count < len(joints) || a.kind != 5126 {
+            err = "bad inverse bind matrices"
+            return
+        }
+        ibm = read_floats(g, a, 16)
+    }
+    jm = make([]float, len(joints) * 16)
+    j := 0
+    while j < len(joints) {
+        n := joints[j]
+        if n < 0 || n >= len(g.nodes) {
+            err = "a joint names a missing node"
+            return
+        }
+        w := make([]float, 16)
+        k := 0
+        while k < 16 {
+            w[k] = g.world[n*16+k]
+            k = k + 1
+        }
+        if len(ibm) > 0 {
+            // the file stores matrices column by column
+            b := make([]float, 16)
+            k = 0
+            while k < 16 {
+                b[(k%4)*4 + k/4] = ibm[j*16+k]
+                k = k + 1
+            }
+            w = mat_mul(w, b)
+        }
+        k = 0
+        while k < 16 {
+            jm[j*16+k] = w[k]
+            k = k + 1
+        }
+        j = j + 1
+    }
+}
+
+// move a primitive's positions by its joints and weights (the first four influences)
+func skin_positions(g, pr, p3, jm) (out, err) {
+    out = p3
+    err = ""
+    ja := geti(pr, ".attributes.JOINTS_0", -1)
+    wa := geti(pr, ".attributes.WEIGHTS_0", -1)
+    nv := len(p3) / 3
+    aj := accessor(g, ja)
+    aw := accessor(g, wa)
+    if aj.err != "" || aw.err != "" || aj.width != 4 || aw.width != 4 || aj.count < nv || aw.count < nv {
+        err = "a skinned mesh has no readable joints and weights"
+        return
+    }
+    js4 := read_floats(g, aj, 4)
+    ws4 := read_floats(g, aw, 4)
+    nj := len(jm) / 16
+    out = make([]float, len(p3))
+    v := 0
+    while v < nv {
+        x := p3[v*3]
+        y := p3[v*3+1]
+        z := p3[v*3+2]
+        sum := ws4[v*4] + ws4[v*4+1] + ws4[v*4+2] + ws4[v*4+3]
+        rx := 0.0
+        ry := 0.0
+        rz := 0.0
+        c := 0
+        while c < 4 {
+            w := 0.0
+            if sum > 0.000001 { w = ws4[v*4+c] / sum } else if c == 0 { w = 1.0 }
+            j := int(js4[v*4+c])
+            if w > 0.0 {
+                if j < 0 || j >= nj {
+                    err = "weights point past the skin's joints"
+                    return
+                }
+                b := j * 16
+                rx = rx + w * (jm[b]*x + jm[b+1]*y + jm[b+2]*z + jm[b+3])
+                ry = ry + w * (jm[b+4]*x + jm[b+5]*y + jm[b+6]*z + jm[b+7])
+                rz = rz + w * (jm[b+8]*x + jm[b+9]*y + jm[b+10]*z + jm[b+11])
+            }
+            c = c + 1
+        }
+        out[v*3] = rx
+        out[v*3+1] = ry
+        out[v*3+2] = rz
+        v = v + 1
+    }
+}
+
+// one key's values: n numbers from element e of the sampler's output
+func key_value(vals, e, n) (v) {
+    v = make([]float, n)
+    i := 0
+    while i < n {
+        v[i] = vals[e*n+i]
+        i = i + 1
+    }
+}
+
+func unit4(q) (r) {
+    l := sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2] + q[3]*q[3])
+    r = q
+    if l > 0.000001 { r = []float{q[0]/l, q[1]/l, q[2]/l, q[3]/l} }
+}
+
+func slerp(a, b, f) (q) {
+    d := a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3]
+    s := 1.0
+    if d < 0.0 {
+        d = 0.0 - d
+        s = -1.0
+    }
+    wa := 1.0 - f
+    wb := f
+    if d < 0.9995 {
+        th := acos(d)
+        wa = sin((1.0 - f) * th) / sin(th)
+        wb = sin(f * th) / sin(th)
+    }
+    q = unit4([]float{wa*a[0] + s*wb*b[0], wa*a[1] + s*wb*b[1], wa*a[2] + s*wb*b[2], wa*a[3] + s*wb*b[3]})
+}
+
+// the clip by name, else by index; -1 when there is none
+func clip_index(anims, clip) (k) {
+    k = -1
+    i := 0
+    while i < len(anims) {
+        if k < 0 && name_of(anims[i]) == clip { k = i }
+        i = i + 1
+    }
+    if k < 0 && clip != "" && is_digits(clip) && parse_int(clip) < len(anims) { k = parse_int(clip) }
+}
+
+func is_digits(s) (ok) {
+    ok = len(s) > 0 && len(s) < 7
+    i := 0
+    while i < len(s) {
+        if index("0123456789", substr(s, i, i + 1)) < 0 { ok = false }
+        i = i + 1
+    }
+}
+
+// the nodes as the clip leaves them at time t (seconds, held at the first and last keys), and the clip's length
+func pose_nodes(g, js, clip, t) (nodes, length, err) {
+    nodes = make([]Node, 0)
+    length = 0.0
+    err = ""
+    anims := elements(field(js, ".animations"))
+    a := clip_index(anims, clip)
+    if a < 0 {
+        names := make([]string, 0)
+        i := 0
+        while i < len(anims) {
+            names = append(names, name_of(anims[i]))
+            i = i + 1
+        }
+        err = "no clip '" + clip + "' (clips: " + join(names, ", ") + ")"
+        if len(anims) == 0 { err = "no clip '" + clip + "': the file has no animations" }
+        return
+    }
+    i := 0
+    while i < len(g.nodes) {
+        nodes = append(nodes, parse(g.nodes[i], Node{}))
+        i = i + 1
+    }
+    samplers := elements(field(anims[a], ".samplers"))
+    channels := elements(field(anims[a], ".channels"))
+    c := 0
+    while c < len(channels) {
+        ch := channels[c]
+        c = c + 1
+        si := geti(ch, ".sampler", -1)
+        ni := geti(ch, ".target.node", -1)
+        path := field(ch, ".target.path")
+        if si < 0 || si >= len(samplers) || ni < 0 || ni >= len(nodes) { continue }
+        n := 3
+        if path == "\"rotation\"" { n = 4 } else if path != "\"translation\"" && path != "\"scale\"" { continue }
+        ti := accessor(g, geti(samplers[si], ".input", -1))
+        vo := accessor(g, geti(samplers[si], ".output", -1))
+        mode := field(samplers[si], ".interpolation")
+        per := 1
+        if mode == "\"CUBICSPLINE\"" { per = 3 }
+        if ti.err != "" || vo.err != "" || ti.width != 1 || vo.width != n || vo.count < ti.count * per {
+            err = "the clip has a sampler that cannot be read"
+            return
+        }
+        times := read_floats(g, ti, 1)
+        vals := read_floats(g, vo, n)
+        last := len(times) - 1
+        if times[last] > length { length = times[last] }
+        k := 0
+        while k < last && times[k+1] <= t { k = k + 1 }
+        v := key_value(vals, k*per + (per-1)/2, n)
+        if k < last && t > times[k] && mode != "\"STEP\"" {
+            dt := times[k+1] - times[k]
+            f := 0.0
+            if dt > 0.0 { f = (t - times[k]) / dt }
+            b := key_value(vals, (k+1)*per + (per-1)/2, n)
+            if per == 3 {
+                out_t := key_value(vals, k*3 + 2, n)
+                in_t := key_value(vals, (k+1)*3, n)
+                f2 := f * f
+                f3 := f2 * f
+                q := make([]float, n)
+                d := 0
+                while d < n {
+                    q[d] = (2.0*f3 - 3.0*f2 + 1.0)*v[d] + (f3 - 2.0*f2 + f)*dt*out_t[d] + (-2.0*f3 + 3.0*f2)*b[d] + (f3 - f2)*dt*in_t[d]
+                    d = d + 1
+                }
+                v = q
+                if n == 4 { v = unit4(v) }
+            } else if n == 4 {
+                v = slerp(v, b, f)
+            } else {
+                v = []float{v[0] + (b[0]-v[0])*f, v[1] + (b[1]-v[1])*f, v[2] + (b[2]-v[2])*f}
+            }
+        }
+        node := nodes[ni]
+        if path == "\"translation\"" { node.translation = v }
+        if path == "\"rotation\"" { node.rotation = v }
+        if path == "\"scale\"" { node.scale = v }
+        nodes[ni] = node
+    }
+}

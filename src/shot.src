@@ -331,12 +331,37 @@ func shot_cli(a) {
     flat := false
     labels := true
     dots := 0
+    clip := ""
+    at := make([]float, 0)
+    frames := 0
     i := 2
     while i < len(a) {
         if a[i] == "-o" && i+1 < len(a) {
             out = a[i+1]
             i = i + 2
         } else {
+            if a[i] == "--clip" && i+1 < len(a) {
+                clip = a[i+1]
+                i = i + 2
+                continue
+            }
+            if a[i] == "--frames" && i+1 < len(a) {
+                frames = parse_int(a[i+1])
+                if frames < 1 || frames > 32 { shot_fail("--frames must be 1..32") }
+                i = i + 2
+                continue
+            }
+            if a[i] == "--at" && i+1 < len(a) {
+                ts := split(a[i+1], ",")
+                k := 0
+                while k < len(ts) {
+                    if ts[k] == "" || parse_float(ts[k]) < 0.0 { shot_fail("--at is times in seconds, for example 0,0.5,1") }
+                    at = append(at, parse_float(ts[k]))
+                    k = k + 1
+                }
+                i = i + 2
+                continue
+            }
             if a[i] == "--views" && i+1 < len(a) {
                 views = split(a[i+1], ",")
                 i = i + 2
@@ -372,35 +397,90 @@ func shot_cli(a) {
         if v != "34" && v != "top" && v != "side" && v != "front" && v != "game" { shot_fail("unknown view " + v + " (34, top, side, front, game)") }
         i = i + 1
     }
-    if len(files) * len(views) * tile * tile > 40000000 { shot_fail("sheet too large: use fewer files or a smaller --size") }
+    if clip == "" && (frames > 0 || len(at) > 0) { shot_fail("--at and --frames need --clip NAME") }
+    if frames > 0 && len(at) > 0 { shot_fail("--at or --frames, not both") }
+    // one row per file, or per file and time of the clip
+    paths := make([]string, 0)
+    times := make([]float, 0)
+    owner := make([]int, 0)
+    i = 0
+    while i < len(files) {
+        when := at
+        if clip != "" && len(at) == 0 {
+            n := frames
+            if n == 0 { n = 4 }
+            first := load_soup_posed(files[i], false, 0, clip, 0.0)
+            if first.err != "" { shot_fail(files[i] + ": " + first.err) }
+            when = make([]float, 0)
+            k := 0
+            while k < n {
+                when = append(when, first.clip_length * float(k) / float(n))
+                k = k + 1
+            }
+        }
+        if clip == "" { when = []float{0.0} }
+        k := 0
+        while k < len(when) {
+            paths = append(paths, files[i])
+            times = append(times, when[k])
+            owner = append(owner, i)
+            k = k + 1
+        }
+        i = i + 1
+    }
+    if len(paths) * len(views) * tile * tile > 40000000 { shot_fail("sheet too large: use fewer files or times, or a smaller --size") }
     soups := make([]Soup, 0)
     tris := make([]int, 0)
     notes := make([]string, 0)
     radii := make([]float, 0)
     radius := 0.001
     i = 0
-    while i < len(files) {
-        s := load_soup(files[i], true)
-        if s.err != "" { shot_fail(files[i] + ": " + s.err) }
-        // from the model's centre to its farthest corner, ground contact included
-        ex := (s.hi[0] - s.lo[0]) / 2.0
-        ey := (fmax(s.hi[1], 0.0) - fmin(s.lo[1], 0.0)) / 2.0
-        ez := (s.hi[2] - s.lo[2]) / 2.0
-        rad := sqrt(ex*ex + ey*ey + ez*ez)
-        if rad > radius { radius = rad }
+    while i < len(paths) {
+        s := load_soup_posed(paths[i], true, 0, clip, times[i])
+        if s.err != "" { shot_fail(paths[i] + ": " + s.err) }
         tris = append(tris, len(s.tex))
-        radii = append(radii, fmax(rad, 0.001))
         k := 0
         while k < len(s.notes) {
-            notes = append(notes, files[i] + ": " + s.notes[k])
+            note := paths[i] + ": " + s.notes[k]
+            if !has_str(notes, note) { notes = append(notes, note) }
             k = k + 1
         }
         soups = append(soups, s)
         i = i + 1
     }
+    // the frames of one file share one frame of view, so that movement shows
+    los := make([][]float, len(soups))
+    his := make([][]float, len(soups))
+    i = 0
+    while i < len(soups) {
+        lo := []float{soups[i].lo[0], soups[i].lo[1], soups[i].lo[2]}
+        hi := []float{soups[i].hi[0], soups[i].hi[1], soups[i].hi[2]}
+        k := 0
+        while k < len(soups) {
+            if owner[k] == owner[i] {
+                d := 0
+                while d < 3 {
+                    lo[d] = fmin(lo[d], soups[k].lo[d])
+                    hi[d] = fmax(hi[d], soups[k].hi[d])
+                    d = d + 1
+                }
+            }
+            k = k + 1
+        }
+        los[i] = lo
+        his[i] = hi
+        // from the model's centre to its farthest corner, ground contact included
+        ex := (hi[0] - lo[0]) / 2.0
+        ey := (fmax(hi[1], 0.0) - fmin(lo[1], 0.0)) / 2.0
+        ez := (hi[2] - lo[2]) / 2.0
+        rad := sqrt(ex*ex + ey*ey + ez*ez)
+        if rad > radius { radius = rad }
+        radii = append(radii, fmax(rad, 0.001))
+        i = i + 1
+    }
     grids := make([]float, 0)
     i = 0
-    while i < len(files) {
+    while i < len(paths) {
         span := radius
         if fit { span = radii[i] }
         grids = append(grids, grid_step(span))
@@ -415,12 +495,12 @@ func shot_cli(a) {
     }
     gap := 4
     sw := len(views)*(tile+gap) - gap
-    sh := len(files)*(tile+gap) - gap
+    sh := len(paths)*(tile+gap) - gap
     sheet := make([]int, sw*sh)
     i = 0
     while i < len(soups) {
         s := soups[i]
-        center := []float{(s.lo[0]+s.hi[0])/2.0, (fmax(s.hi[1], 0.0) + fmin(s.lo[1], 0.0))/2.0, (s.lo[2]+s.hi[2])/2.0}
+        center := []float{(los[i][0]+his[i][0])/2.0, (fmax(his[i][1], 0.0) + fmin(los[i][1], 0.0))/2.0, (los[i][2]+his[i][2])/2.0}
         k := 0
         while k < len(views) {
             span := radius
@@ -429,9 +509,13 @@ func shot_cli(a) {
             blit(sheet, sw, px, tile*2, k*(tile+gap), i*(tile+gap))
             if dots > 0 && dots < tile { pixelate(sheet, sw, k*(tile+gap), i*(tile+gap), tile, dots) }
             if labels {
-                seg := split(files[i], "/")
+                seg := split(paths[i], "/")
                 text := views[k]
-                if k == 0 { text = replace(replace(seg[len(seg)-1], ".glb", ""), ".gltf", "") + " " + views[k] }
+                if k == 0 {
+                    name := replace(replace(seg[len(seg)-1], ".glb", ""), ".gltf", "")
+                    if clip != "" { name = name + " t=" + str(round(times[i]*100.0)/100.0) }
+                    text = name + " " + views[k]
+                }
                 label(sheet, sw, k*(tile+gap), i*(tile+gap), tile, text)
             }
             k = k + 1
@@ -439,7 +523,20 @@ func shot_cli(a) {
         i = i + 1
     }
     if write_png(out, Img{w: sw, h: sh, px: sheet}) < 0 { shot_fail("cannot write " + out) }
-    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(files) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"grid_m\":" + json(grids) + ",\"textures\":[" + join(textures, ",") + "]" + ",\"notes\":" + json(notes) + "}")
+    println("{\"out\":" + json(out) + ",\"width\":" + str(sw) + ",\"height\":" + str(sh) + ",\"rows\":" + json(paths) + clip_json(clip, times) + ",\"columns\":" + json(views) + ",\"tris\":" + json(tris) + ",\"grid_m\":" + json(grids) + ",\"textures\":[" + join(textures, ",") + "]" + ",\"notes\":" + json(notes) + "}")
+}
+
+func clip_json(clip, times) (j) {
+    j = ""
+    if clip != "" {
+        t := make([]string, 0)
+        i := 0
+        while i < len(times) {
+            t = append(t, str(round(times[i]*1000.0)/1000.0))
+            i = i + 1
+        }
+        j = ",\"clip\":" + json(clip) + ",\"times\":[" + join(t, ",") + "]"
+    }
 }
 
 func fmin(a, b) (v) {

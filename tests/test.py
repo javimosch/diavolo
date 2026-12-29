@@ -626,6 +626,78 @@ with tempfile.TemporaryDirectory() as d:
     expect("tel url is not shell-injectable", not os.path.exists(mark) and len(got) == n, "")
 srv.shutdown()
 
+# skinned models: quantized positions mean something only through the skin, and a clip poses them
+import struct, shutil
+with tempfile.TemporaryDirectory() as d:
+    def parts(g, blob):
+        blob = bytearray(blob)
+
+        def view(data):
+            while len(blob) % 4:
+                blob.append(0)
+            g["bufferViews"].append({"buffer": 0, "byteOffset": len(blob), "byteLength": len(data)})
+            blob.extend(data)
+            return len(g["bufferViews"]) - 1
+
+        def acc(data, kind, count, typ, **more):
+            g["accessors"].append(dict({"bufferView": view(data), "componentType": kind, "count": count, "type": typ}, **more))
+            return len(g["accessors"]) - 1
+        return blob, acc
+
+    def write(name, g, blob):
+        g["buffers"][0]["byteLength"] = len(blob)
+        p = os.path.join(d, name)
+        open(p, "wb").write(make_models.glb(g, bytearray(blob)))
+        return p
+
+    g, blob = make_models.skinned("ok")
+    plain = write("plain.glb", dict(g), blob)
+    base = json.loads(run("inspect", plain).stdout)
+    # the same box with 16 bit positions in millimetres, the millimetre undone by the inverse bind matrices
+    g, blob = make_models.skinned("ok")
+    ai = g["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+    a = g["accessors"][ai]
+    v = g["bufferViews"][a["bufferView"]]
+    start = v.get("byteOffset", 0) + a.get("byteOffset", 0)
+    xyz = [struct.unpack_from("<3f", blob, start + i * v.get("byteStride", 12)) for i in range(a["count"])]
+    blob, acc = parts(g, blob)
+    g["meshes"][0]["primitives"][0]["attributes"]["POSITION"] = acc(b"".join(struct.pack("<3hh", *(round(c * 1000) for c in p), 0) for p in xyz), 5122, len(xyz), "VEC3")
+    g["bufferViews"][-1]["byteStride"] = 8
+    mm = struct.pack("<16f", .001, 0, 0, 0, 0, .001, 0, 0, 0, 0, .001, 0, 0, 0, 0, 1) * 2
+    g["skins"][0]["inverseBindMatrices"] = acc(mm, 5126, 2, "MAT4")
+    g["extensionsUsed"] = g["extensionsRequired"] = ["KHR_mesh_quantization"]
+    q = write("quant.glb", g, blob)
+    r = json.loads(run("inspect", q).stdout)
+    expect("a quantized skinned mesh is read", r["tris"] == base["tris"] and r["size"] == base["size"] and "geometry_error" not in r, (r.get("tris"), r.get("size"), r.get("geometry_error")))
+    p = run("check", q)
+    expect("check measures it as the unquantized one", "quantized skinned" not in p.stdout and json.loads(p.stdout)["size"] == json.loads(run("check", plain).stdout)["size"], p.stdout[:400])
+    if shutil.which("gltfpack"):
+        out = os.path.join(d, "packed.glb")
+        subprocess.run(["gltfpack", "-i", plain, "-o", out], check=True, capture_output=True)
+        r = json.loads(run("inspect", out).stdout)
+        expect("gltfpack's quantized skinned output is read", r["tris"] == base["tris"] and all(abs(a - b) < 0.02 for a, b in zip(r["size"], base["size"])), r)
+
+    # a clip that carries the upper joint 4 m along x in 2 s: half the weight, so the box ends 2 m along
+    g, blob = make_models.skinned("ok")
+    blob, acc = parts(g, blob)
+    joint = g["skins"][0]["joints"][1]
+    times = acc(struct.pack("<2f", 0, 2), 5126, 2, "SCALAR", min=[0], max=[2])
+    vals = acc(struct.pack("<6f", 0, 0, 0, 4, 0, 0), 5126, 2, "VEC3")
+    g["animations"] = [{"name": "slide", "samplers": [{"input": times, "output": vals}], "channels": [{"sampler": 0, "target": {"node": joint, "path": "translation"}}]}]
+    moving = write("moving.glb", g, blob)
+    sheet = os.path.join(d, "s.png")
+    p = run("shot", moving, "--clip", "slide", "--at", "0,2", "--views", "top", "--size", "128", "--no-labels", "-o", sheet)
+    r = json.loads(p.stdout)
+    expect("shot draws a clip at the times asked", p.returncode == 0 and r["clip"] == "slide" and r["times"] == [0, 2] and len(r["rows"]) == 2, p.stdout[:400])
+    from PIL import Image, ImageChops
+    im = Image.open(sheet).convert("RGB")
+    expect("and the pose moves between them", ImageChops.difference(im.crop((0, 0, 128, 128)), im.crop((0, 132, 128, 260))).getbbox() is not None, "same picture")
+    r = json.loads(run("shot", moving, "--clip", "0", "--frames", "4", "--views", "top", "--size", "64", "-o", sheet).stdout)
+    expect("frames are spread over the clip, by index too", r["times"] == [0, 0.5, 1, 1.5], r)
+    for args, needle in ((["--clip", "nope"], "no clip 'nope' (clips: slide)"), (["--at", "1"], "need --clip"), (["--clip", "slide", "--at", "1", "--frames", "2"], "not both")):
+        p = run("shot", moving, *args, "-o", sheet)
+        expect("shot refuses " + " ".join(args), p.returncode != 0 and needle in p.stdout + p.stderr, p.stdout + p.stderr)
+
 print("%d checks" % checks[0])
 print("\n".join(fails) if fails else "all tests passed")
 sys.exit(1 if fails else 0)
